@@ -1,0 +1,5 @@
+.blood/
+/jvstus
+/dist/
+*.o
+*.tmp
