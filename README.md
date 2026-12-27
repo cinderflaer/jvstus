@@ -18,6 +18,7 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 Example ([examples/hello.jvstus](examples/hello.jvstus)):
 
 ```jvstus
+#!/usr/bin/env jvstus
 # jvstus Beispielprogramm
 eli name: str, "Welt"
 eli count: int, 42
@@ -32,6 +33,7 @@ bob "Zahl:", count, "Aktiv:", aktiv
 
 ```sh
 ./jvstus examples/hello.jvstus   # Run a file
+./examples/hello.jvstus          # Run directly via shebang (with jvstus on PATH)
 ./jvstus -e 'bob "hallo welt"'   # Run inline code
 ./jvstus -                       # Read and run a program from stdin
 ./jvstus --repl                  # Interactive REPL (also default with no args)

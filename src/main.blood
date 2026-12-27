@@ -27,16 +27,36 @@ priv fn print_usage() needs { std.sys.Stdio } {
     write_stdout_line(help)
 }
 
-priv fn run_and_print(src: str) -> u8 needs { std.sys.Stdio } {
+priv fn format_parse_err(source_name: str, e: ParseError) -> str {
+    if (source_name.len() > 0) {
+        "$source_name:${e.line}:${e.col}: parse error: ${e.message}"
+    } else {
+        e.format()
+    }
+}
+
+priv fn format_runtime_err(source_name: str, e: RuntimeError) -> str {
+    if (source_name.len() > 0) {
+        if (e.line > 0) {
+            "$source_name:${e.line}: runtime error: ${e.message}"
+        } else {
+            "$source_name: runtime error: ${e.message}"
+        }
+    } else {
+        e.format()
+    }
+}
+
+priv fn run_and_print(src: str, source_name: str) -> u8 needs { std.sys.Stdio } {
     let outputs = run_source(src) catch {
         ParseError { line, col, message } => {
             let e = ParseError { line: line, col: col, message: message }
-            std.sys.Stdio.eprintln(e.format())
+            std.sys.Stdio.eprintln(format_parse_err(source_name, e))
             return 1
         }
         RuntimeError { line, message } => {
             let e = RuntimeError { line: line, message: message }
-            std.sys.Stdio.eprintln(e.format())
+            std.sys.Stdio.eprintln(format_runtime_err(source_name, e))
             return 1
         }
     }
@@ -118,26 +138,30 @@ priv fn run_repl() -> u8 needs { std.sys.Stdio } {
             return 0
         }
         pending.push_bytes(chunk.view_of())
-        let text = pending.to_str() catch {
-            std.Malformed { .. } => {
-                std.sys.Stdio.eprintln("error: invalid UTF-8 on stdin")
-                pending.clear()
-                write_stdout("jvstus> ")
-                continue
-            }
-        }
-        pending.clear()
+        let data = pending.view_of()
         let start: u64 = 0
+        let total = data.len()
         loop {
-            let rest = text[start..text.len()]
-            let rel = rest.find("\n") catch {
-                NotFound { .. } => {
-                    pending.push_str(rest)
+            let nl_opt: Option<u64> = .None
+            for i in start..total {
+                if (data[i] == 10) {
+                    nl_opt = .Some(i)
                     break
                 }
             }
-            let raw_line = rest[0..rel].clone()
-            start += rel + 1
+            let .Some(nl_idx) = nl_opt else {
+                break
+            }
+            let raw_bytes = data[start..nl_idx]
+            start = nl_idx + 1
+            let raw_line = std.text.from_utf8_slice(raw_bytes) catch {
+                std.Malformed { .. } => {
+                    std.sys.Stdio.eprintln("error: invalid UTF-8 on stdin")
+                    line_no += 1
+                    write_stdout("jvstus> ")
+                    continue
+                }
+            }
             let clean = strip_cr(raw_line)
             let trimmed = clean.trim()
             if (trimmed == "exit" || trimmed == "quit") {
@@ -146,6 +170,13 @@ priv fn run_repl() -> u8 needs { std.sys.Stdio } {
             exec_repl_line(mut env, clean, line_no)
             line_no += 1
             write_stdout("jvstus> ")
+        }
+        if (start > 0) {
+            let leftover = std.bytes.Bytes.new()
+            if (start < total) {
+                leftover.push_bytes(data[start..total])
+            }
+            pending = leftover
         }
     }
 }
@@ -179,14 +210,14 @@ pub fn main() -> u8 {
                     return 1
                 }
             }
-            return run_and_print(src)
+            return run_and_print(src, "")
         }
         if (first == "-e") {
             if (args.len() < 2) {
                 std.sys.Stdio.eprintln("error: -e requires a code argument")
                 return 1
             }
-            return run_and_print(args[1])
+            return run_and_print(args[1], "")
         }
         let src = std.sys.Fs.read_text(first) catch {
             std.sys.IoError { .. } => {
@@ -198,6 +229,6 @@ pub fn main() -> u8 {
                 return 1
             }
         }
-        run_and_print(src)
+        run_and_print(src, first)
     }
 }

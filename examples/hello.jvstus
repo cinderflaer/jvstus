@@ -1,3 +1,4 @@
+#!/usr/bin/env jvstus
 # jvstus Beispielprogramm
 // Variablen definieren (typisiert und untypisiert)
 eli name: str, "Welt"
