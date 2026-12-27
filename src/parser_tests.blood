@@ -423,7 +423,8 @@ test "aley_all_actions" {
     assert parse_line("Aley Turn, 90", 9)? == .Some(.Aley { action: .Turn, args: [.IntLit(90)], line: 9 })
     assert parse_line("Aley Angle, -45", 10)? == .Some(.Aley { action: .Angle, args: [.IntLit(-45)], line: 10 })
     assert parse_line("Aley GoTo, 120, 80", 11)? == .Some(.Aley { action: .GoTo, args: [.IntLit(120), .IntLit(80)], line: 11 })
-    assert parse_line("Aley Bg, \"#181715\"", 12)? == .Some(.Aley { action: .Bg, args: [.StrLit("#181715")], line: 12 })
+    assert parse_line("Aley PointTo, 200, 150", 12)? == .Some(.Aley { action: .PointTo, args: [.IntLit(200), .IntLit(150)], line: 12 })
+    assert parse_line("Aley Bg, \"#181715\"", 13)? == .Some(.Aley { action: .Bg, args: [.StrLit("#181715")], line: 13 })
 }
 
 test "neuerfall_space_comma_call_with_parens_in_args" {
@@ -528,6 +529,8 @@ test "parse_errors" {
         "Aley Bg",
         "Aley GoTo, 1",
         "Aley GoTo, 1, 2, 3",
+        "Aley PointTo, 1",
+        "Aley PointTo, 1, 2, 3",
         "Aley Move, ",
         "aley Down",
         "Ui Window, \"t\", 320, 240",

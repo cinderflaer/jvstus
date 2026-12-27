@@ -743,6 +743,7 @@ priv fn parse_aley_action(s: str, line_no: u64, col: u64) -> AleyAction fails { 
     if (s == "Turn") { return .Turn }
     if (s == "Angle") { return .Angle }
     if (s == "GoTo") { return .GoTo }
+    if (s == "PointTo") { return .PointTo }
     if (s == "Stamp") { return .Stamp }
     if (s == "Home") { return .Home }
     if (s == "Bg") { return .Bg }
@@ -757,7 +758,7 @@ priv fn aley_expected_arity(action: AleyAction) -> u64 {
     match action {
         .Down | .Up | .Clear | .Stamp | .Home => 0
         .Color | .Size | .Move | .Turn | .Angle | .Bg => 1
-        .GoTo => 2
+        .GoTo | .PointTo => 2
     }
 }
 

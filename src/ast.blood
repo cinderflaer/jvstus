@@ -52,6 +52,7 @@ pub enum AleyAction {
     Turn
     Angle
     GoTo
+    PointTo
     Stamp
     Home
     Bg
