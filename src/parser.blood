@@ -528,12 +528,6 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
             message: "'${cl.cmd}' is only valid inside a multi-line program",
         }
     }
-    let span = trim_span(src, 0, src.len())
-    let trimmed = copy_slice(src, span.start, span.end)
-    let maybe_call = try_parse_call(trimmed, line_no, span.start + 1)?
-    if (maybe_call is .Some(call)) {
-        return .Some(.Call { name: call.name, args: call.args, line: line_no })
-    }
     if (known_fns.contains(cl.cmd)) {
         let args: Vec<Expr> = []
         if (!cl.rest.is_empty()) {
@@ -550,6 +544,12 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
             }
         }
         return .Some(.Call { name: cl.cmd, args: args, line: line_no })
+    }
+    let span = trim_span(src, 0, src.len())
+    let trimmed = copy_slice(src, span.start, span.end)
+    let maybe_call = try_parse_call(trimmed, line_no, span.start + 1)?
+    if (maybe_call is .Some(call)) {
+        return .Some(.Call { name: call.name, args: call.args, line: line_no })
     }
     fail ParseError {
         line: line_no,

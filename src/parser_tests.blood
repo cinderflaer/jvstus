@@ -199,6 +199,31 @@ efraumas
     assert repl[0] == .Call { name: "hello", args: [.StrLit("welt")], line: 1 }
 }
 
+test "neuerfall_space_comma_call_with_parens_in_args" {
+    let src = """
+neuerfall greet, msg: str
+    bob msg
+efraumas
+neuerfall inc, x: int
+    mas x, 1
+    veg x
+efraumas
+neuerfall show, v
+    bob v
+efraumas
+greet "hello (world)"
+show inc(4)
+"""
+    let stmts = parse_program(src)?
+    assert stmts.len() == 5
+    assert stmts[3] == .Call { name: "greet", args: [.StrLit("hello (world)")], line: 11 }
+    assert stmts[4] == .Call {
+        name: "show",
+        args: [.Call { name: "inc", args: [.IntLit(4)] }],
+        line: 12,
+    }
+}
+
 test "parse_errors" {
     let cases = [
         "bob",
