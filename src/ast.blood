@@ -95,11 +95,11 @@ pub struct ParseError {
 
 pub fn TypeTag.name(t: TypeTag) -> str {
     match t {
-        .Str => "str"
-        .Int => "int"
-        .Bool => "bool"
-        .List => "list"
-        .Any => "any"
+        .Str => "Str"
+        .Int => "Int"
+        .Bool => "Bool"
+        .List => "List"
+        .Any => "Any"
     }
 }
 
