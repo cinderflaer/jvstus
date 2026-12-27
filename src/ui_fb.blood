@@ -1,0 +1,449 @@
+namespace jvstus
+
+@derive(Copy, Eq)
+pub struct Color {
+    pub argb: u32
+}
+
+pub fn Color.rgb(r: u8, g: u8, b: u8) -> Color {
+    Color.rgba(r, g, b, 255)
+}
+
+pub fn Color.rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
+    let val = (a.to_u32() << 24) | (r.to_u32() << 16) | (g.to_u32() << 8) | b.to_u32()
+    Color { argb: val }
+}
+
+priv fn hex_nibble(b: u8) -> Option<u8> {
+    if (b >= '0' && b <= '9') {
+        return .Some(b - '0')
+    }
+    if (b >= 'a' && b <= 'f') {
+        return .Some(b - 'a' + 10)
+    }
+    if (b >= 'A' && b <= 'F') {
+        return .Some(b - 'A' + 10)
+    }
+    .None
+}
+
+pub fn Color.from_hex(s: str) -> Option<Color> {
+    let n = s.len()
+    let start: u64 = if (n == 7 && s.byte(0) == '#') {
+        1
+    } else if (n == 6) {
+        0
+    } else {
+        return .None
+    }
+    let .Some(r1) = hex_nibble(s.byte(start)) else { return .None }
+    let .Some(r2) = hex_nibble(s.byte(start + 1)) else { return .None }
+    let .Some(g1) = hex_nibble(s.byte(start + 2)) else { return .None }
+    let .Some(g2) = hex_nibble(s.byte(start + 3)) else { return .None }
+    let .Some(b1) = hex_nibble(s.byte(start + 4)) else { return .None }
+    let .Some(b2) = hex_nibble(s.byte(start + 5)) else { return .None }
+    let r = (r1 << 4) | r2
+    let g = (g1 << 4) | g2
+    let b = (b1 << 4) | b2
+    .Some(Color.rgb(r, g, b))
+}
+
+@derive(Copy, Eq)
+pub struct Rect {
+    pub x: i64
+    pub y: i64
+    pub w: i64
+    pub h: i64
+}
+
+pub fn Rect.contains(r: Rect, px: i64, py: i64) -> bool {
+    px >= r.x && py >= r.y && px < r.x + r.w && py < r.y + r.h
+}
+
+pub struct Framebuffer {
+    pub w: u64
+    pub h: u64
+    pub pixels: Vec<u32>
+}
+
+pub fn Framebuffer.new(w: u64, h: u64, bg: Color) -> Framebuffer {
+    let total = w * h
+    let pixels = Vec.filled<u32>(total, bg.argb)
+    Framebuffer { w: w, h: h, pixels: pixels }
+}
+
+pub fn Framebuffer.clear(mut fb: Framebuffer, bg: Color) {
+    let total = fb.pixels.len()
+    let val = bg.argb
+    for i in 0..total {
+        fb.pixels[i] = val
+    }
+}
+
+pub fn Framebuffer.set_pixel(mut fb: Framebuffer, x: i64, y: i64, c: Color) {
+    if (x < 0 || y < 0) {
+        return
+    }
+    let ux = x.to_u64()
+    let uy = y.to_u64()
+    if (ux >= fb.w || uy >= fb.h) {
+        return
+    }
+    fb.pixels[uy * fb.w + ux] = c.argb
+}
+
+pub fn Framebuffer.blend_pixel(mut fb: Framebuffer, x: i64, y: i64, c: Color) {
+    if (x < 0 || y < 0) {
+        return
+    }
+    let ux = x.to_u64()
+    let uy = y.to_u64()
+    if (ux >= fb.w || uy >= fb.h) {
+        return
+    }
+    let src_a = ((c.argb >> 24) & 0xFF).to_u64()
+    if (src_a == 0) {
+        return
+    }
+    let idx = uy * fb.w + ux
+    if (src_a == 255) {
+        fb.pixels[idx] = c.argb
+        return
+    }
+    let dst = fb.pixels[idx]
+    let inv_a = 255 - src_a
+    let sr = ((c.argb >> 16) & 0xFF).to_u64()
+    let sg = ((c.argb >> 8) & 0xFF).to_u64()
+    let sb = (c.argb & 0xFF).to_u64()
+    let dr = ((dst >> 16) & 0xFF).to_u64()
+    let dg = ((dst >> 8) & 0xFF).to_u64()
+    let db = (dst & 0xFF).to_u64()
+    let rr = ((sr * src_a + dr * inv_a) / 255).to_u32()
+    let rg = ((sg * src_a + dg * inv_a) / 255).to_u32()
+    let rb = ((sb * src_a + db * inv_a) / 255).to_u32()
+    fb.pixels[idx] = (0xFF << 24) | (rr << 16) | (rg << 8) | rb
+}
+
+pub fn Framebuffer.fill_rect(mut fb: Framebuffer, r: Rect, c: Color) {
+    if (r.w <= 0 || r.h <= 0) {
+        return
+    }
+    let fw = fb.w.to_i64()
+    let fh = fb.h.to_i64()
+    let x0 = if (r.x < 0) { 0 } else { r.x }
+    let y0 = if (r.y < 0) { 0 } else { r.y }
+    let x1 = if (r.x + r.w > fw) { fw } else { r.x + r.w }
+    let y1 = if (r.y + r.h > fh) { fh } else { r.y + r.h }
+    if (x0 >= x1 || y0 >= y1) {
+        return
+    }
+    let src_a = (c.argb >> 24) & 0xFF
+    if (src_a == 255) {
+        for yy in y0..y1 {
+            let row = yy.to_u64() * fb.w
+            for xx in x0..x1 {
+                fb.pixels[row + xx.to_u64()] = c.argb
+            }
+        }
+    } else if (src_a > 0) {
+        for yy in y0..y1 {
+            for xx in x0..x1 {
+                fb.blend_pixel(xx, yy, c)
+            }
+        }
+    }
+}
+
+pub fn Framebuffer.stroke_rect(mut fb: Framebuffer, r: Rect, c: Color) {
+    if (r.w <= 0 || r.h <= 0) {
+        return
+    }
+    fb.fill_rect(Rect { x: r.x, y: r.y, w: r.w, h: 1 }, c)
+    fb.fill_rect(Rect { x: r.x, y: r.y + r.h - 1, w: r.w, h: 1 }, c)
+    fb.fill_rect(Rect { x: r.x, y: r.y, w: 1, h: r.h }, c)
+    fb.fill_rect(Rect { x: r.x + r.w - 1, y: r.y, w: 1, h: r.h }, c)
+}
+
+pub fn Framebuffer.fill_round_rect(mut fb: Framebuffer, r: Rect, radius: i64, c: Color) {
+    if (r.w <= 0 || r.h <= 0) {
+        return
+    }
+    let max_rx = r.w / 2
+    let max_ry = r.h / 2
+    let lim = if (max_rx < max_ry) { max_rx } else { max_ry }
+    let rad = if (radius <= 0) {
+        0
+    } else if (radius > lim) {
+        lim
+    } else {
+        radius
+    }
+    if (rad == 0) {
+        fb.fill_rect(r, c)
+        return
+    }
+    let rr = rad * rad
+    let fw = fb.w.to_i64()
+    let fh = fb.h.to_i64()
+    let y0 = if (r.y < 0) { 0 } else { r.y }
+    let y1 = if (r.y + r.h > fh) { fh } else { r.y + r.h }
+    let x0 = if (r.x < 0) { 0 } else { r.x }
+    let x1 = if (r.x + r.w > fw) { fw } else { r.x + r.w }
+    let left_c = r.x + rad
+    let right_c = r.x + r.w - rad - 1
+    let top_c = r.y + rad
+    let bot_c = r.y + r.h - rad - 1
+    for yy in y0..y1 {
+        for xx in x0..x1 {
+            let inside = if (xx < left_c && yy < top_c) {
+                let dx = left_c - xx
+                let dy = top_c - yy
+                dx * dx + dy * dy <= rr
+            } else if (xx > right_c && yy < top_c) {
+                let dx = xx - right_c
+                let dy = top_c - yy
+                dx * dx + dy * dy <= rr
+            } else if (xx < left_c && yy > bot_c) {
+                let dx = left_c - xx
+                let dy = yy - bot_c
+                dx * dx + dy * dy <= rr
+            } else if (xx > right_c && yy > bot_c) {
+                let dx = xx - right_c
+                let dy = yy - bot_c
+                dx * dx + dy * dy <= rr
+            } else {
+                true
+            }
+            if (inside) {
+                fb.blend_pixel(xx, yy, c)
+            }
+        }
+    }
+}
+
+priv fn iabs(v: i64) -> i64 {
+    if (v < 0) { -v } else { v }
+}
+
+pub fn Framebuffer.draw_line(mut fb: Framebuffer, x0: i64, y0: i64, x1: i64, y1: i64, c: Color) {
+    let dx = iabs(x1 - x0)
+    let dy = -iabs(y1 - y0)
+    let sx: i64 = if (x0 < x1) { 1 } else { -1 }
+    let sy: i64 = if (y0 < y1) { 1 } else { -1 }
+    loop (cx: i64 = x0, cy: i64 = y0, err: i64 = dx + dy) {
+        fb.blend_pixel(cx, cy, c)
+        if (cx == x1 && cy == y1) {
+            break
+        }
+        let e2 = 2 * err
+        let nx = if (e2 >= dy) { cx + sx } else { cx }
+        let nerr1 = if (e2 >= dy) { err + dy } else { err }
+        let ny = if (e2 <= dx) { cy + sy } else { cy }
+        let nerr2 = if (e2 <= dx) { nerr1 + dx } else { nerr1 }
+        continue(nx, ny, nerr2)
+    }
+}
+
+pub fn Framebuffer.fill_circle(mut fb: Framebuffer, cx: i64, cy: i64, radius: i64, c: Color) {
+    if (radius <= 0) {
+        if (radius == 0) {
+            fb.blend_pixel(cx, cy, c)
+        }
+        return
+    }
+    let rr = radius * radius
+    let y0 = cy - radius
+    let y1 = cy + radius
+    let x0 = cx - radius
+    let x1 = cx + radius
+    for yy in y0..=y1 {
+        let dy = yy - cy
+        let dy2 = dy * dy
+        for xx in x0..=x1 {
+            let dx = xx - cx
+            if (dx * dx + dy2 <= rr) {
+                fb.blend_pixel(xx, yy, c)
+            }
+        }
+    }
+}
+
+pub fn Framebuffer.stroke_circle(mut fb: Framebuffer, cx: i64, cy: i64, radius: i64, c: Color) {
+    if (radius < 0) {
+        return
+    }
+    if (radius == 0) {
+        fb.blend_pixel(cx, cy, c)
+        return
+    }
+    loop (x: i64 = radius, y: i64 = 0, err: i64 = 1 - radius) {
+        if (x < y) {
+            break
+        }
+        fb.blend_pixel(cx + x, cy + y, c)
+        fb.blend_pixel(cx + y, cy + x, c)
+        fb.blend_pixel(cx - y, cy + x, c)
+        fb.blend_pixel(cx - x, cy + y, c)
+        fb.blend_pixel(cx - x, cy - y, c)
+        fb.blend_pixel(cx - y, cy - x, c)
+        fb.blend_pixel(cx + y, cy - x, c)
+        fb.blend_pixel(cx + x, cy - y, c)
+        let ny = y + 1
+        if (err < 0) {
+            continue(x, ny, err + 2 * ny + 1)
+        } else {
+            let nx = x - 1
+            continue(nx, ny, err + 2 * (ny - nx) + 1)
+        }
+    }
+}
+
+/// Returns 8 packed rows (MSB = leftmost pixel) for printable ASCII 32..=126
+/// and German umlauts/eszett (Ä, Ö, Ü, ä, ö, ü, ß).
+priv fn glyph_rows(cp: u32) -> [u8; 8] {
+    match cp {
+        32 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00] // ' '
+        33 => [0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x18, 0x00] // '!'
+        34 => [0x66, 0x66, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00] // '"'
+        35 => [0x24, 0x7E, 0x24, 0x24, 0x7E, 0x24, 0x00, 0x00] // '#'
+        36 => [0x18, 0x3E, 0x58, 0x3C, 0x1A, 0x7C, 0x18, 0x00] // '$'
+        37 => [0x62, 0x64, 0x08, 0x10, 0x26, 0x46, 0x00, 0x00] // '%'
+        38 => [0x30, 0x48, 0x30, 0x4A, 0x44, 0x3A, 0x00, 0x00] // '&'
+        39 => [0x18, 0x18, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00] // '\''
+        40 => [0x0C, 0x18, 0x30, 0x30, 0x18, 0x0C, 0x00, 0x00] // '('
+        41 => [0x30, 0x18, 0x0C, 0x0C, 0x18, 0x30, 0x00, 0x00] // ')'
+        42 => [0x00, 0x66, 0x3C, 0xFF, 0x3C, 0x66, 0x00, 0x00] // '*'
+        43 => [0x00, 0x18, 0x18, 0x7E, 0x18, 0x18, 0x00, 0x00] // '+'
+        44 => [0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x30, 0x00] // ','
+        45 => [0x00, 0x00, 0x00, 0x7E, 0x00, 0x00, 0x00, 0x00] // '-'
+        46 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x18, 0x00] // '.'
+        47 => [0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x00, 0x00] // '/'
+        48 => [0x3C, 0x46, 0x4A, 0x52, 0x62, 0x3C, 0x00, 0x00] // '0'
+        49 => [0x18, 0x38, 0x18, 0x18, 0x18, 0x7E, 0x00, 0x00] // '1'
+        50 => [0x3C, 0x42, 0x04, 0x18, 0x20, 0x7E, 0x00, 0x00] // '2'
+        51 => [0x3C, 0x42, 0x1C, 0x02, 0x42, 0x3C, 0x00, 0x00] // '3'
+        52 => [0x08, 0x18, 0x28, 0x48, 0x7E, 0x08, 0x00, 0x00] // '4'
+        53 => [0x7E, 0x40, 0x7C, 0x02, 0x42, 0x3C, 0x00, 0x00] // '5'
+        54 => [0x3C, 0x40, 0x7C, 0x42, 0x42, 0x3C, 0x00, 0x00] // '6'
+        55 => [0x7E, 0x02, 0x04, 0x08, 0x10, 0x10, 0x00, 0x00] // '7'
+        56 => [0x3C, 0x42, 0x3C, 0x42, 0x42, 0x3C, 0x00, 0x00] // '8'
+        57 => [0x3C, 0x42, 0x42, 0x3E, 0x02, 0x3C, 0x00, 0x00] // '9'
+        58 => [0x00, 0x18, 0x18, 0x00, 0x18, 0x18, 0x00, 0x00] // ':'
+        59 => [0x00, 0x18, 0x18, 0x00, 0x18, 0x18, 0x30, 0x00] // ';'
+        60 => [0x06, 0x18, 0x60, 0x60, 0x18, 0x06, 0x00, 0x00] // '<'
+        61 => [0x00, 0x00, 0x7E, 0x00, 0x7E, 0x00, 0x00, 0x00] // '='
+        62 => [0x60, 0x18, 0x06, 0x06, 0x18, 0x60, 0x00, 0x00] // '>'
+        63 => [0x3C, 0x42, 0x04, 0x18, 0x00, 0x18, 0x00, 0x00] // '?'
+        64 => [0x3C, 0x42, 0x4E, 0x4E, 0x40, 0x3C, 0x00, 0x00] // '@'
+        65 => [0x3C, 0x42, 0x42, 0x7E, 0x42, 0x42, 0x00, 0x00] // 'A'
+        66 => [0x7C, 0x42, 0x7C, 0x42, 0x42, 0x7C, 0x00, 0x00] // 'B'
+        67 => [0x3C, 0x42, 0x40, 0x40, 0x42, 0x3C, 0x00, 0x00] // 'C'
+        68 => [0x78, 0x44, 0x42, 0x42, 0x44, 0x78, 0x00, 0x00] // 'D'
+        69 => [0x7E, 0x40, 0x78, 0x40, 0x40, 0x7E, 0x00, 0x00] // 'E'
+        70 => [0x7E, 0x40, 0x78, 0x40, 0x40, 0x40, 0x00, 0x00] // 'F'
+        71 => [0x3C, 0x42, 0x40, 0x4E, 0x42, 0x3C, 0x00, 0x00] // 'G'
+        72 => [0x42, 0x42, 0x7E, 0x42, 0x42, 0x42, 0x00, 0x00] // 'H'
+        73 => [0x3C, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00, 0x00] // 'I'
+        74 => [0x1E, 0x04, 0x04, 0x44, 0x44, 0x38, 0x00, 0x00] // 'J'
+        75 => [0x42, 0x44, 0x78, 0x44, 0x42, 0x42, 0x00, 0x00] // 'K'
+        76 => [0x40, 0x40, 0x40, 0x40, 0x40, 0x7E, 0x00, 0x00] // 'L'
+        77 => [0x42, 0x66, 0x5A, 0x42, 0x42, 0x42, 0x00, 0x00] // 'M'
+        78 => [0x42, 0x62, 0x52, 0x4A, 0x46, 0x42, 0x00, 0x00] // 'N'
+        79 => [0x3C, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00, 0x00] // 'O'
+        80 => [0x7C, 0x42, 0x42, 0x7C, 0x40, 0x40, 0x00, 0x00] // 'P'
+        81 => [0x3C, 0x42, 0x42, 0x4A, 0x44, 0x3A, 0x00, 0x00] // 'Q'
+        82 => [0x7C, 0x42, 0x42, 0x7C, 0x44, 0x42, 0x00, 0x00] // 'R'
+        83 => [0x3C, 0x40, 0x3C, 0x02, 0x42, 0x3C, 0x00, 0x00] // 'S'
+        84 => [0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x00] // 'T'
+        85 => [0x42, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00, 0x00] // 'U'
+        86 => [0x42, 0x42, 0x42, 0x24, 0x24, 0x18, 0x00, 0x00] // 'V'
+        87 => [0x42, 0x42, 0x42, 0x5A, 0x66, 0x42, 0x00, 0x00] // 'W'
+        88 => [0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x00, 0x00] // 'X'
+        89 => [0x42, 0x42, 0x24, 0x18, 0x18, 0x18, 0x00, 0x00] // 'Y'
+        90 => [0x7E, 0x04, 0x08, 0x10, 0x20, 0x7E, 0x00, 0x00] // 'Z'
+        91 => [0x3C, 0x30, 0x30, 0x30, 0x30, 0x3C, 0x00, 0x00] // '['
+        92 => [0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x00, 0x00] // '\\'
+        93 => [0x3C, 0x0C, 0x0C, 0x0C, 0x0C, 0x3C, 0x00, 0x00] // ']'
+        94 => [0x18, 0x24, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00] // '^'
+        95 => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7E, 0x00] // '_'
+        96 => [0x30, 0x18, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00] // '`'
+        97 => [0x00, 0x3C, 0x02, 0x3E, 0x42, 0x3E, 0x00, 0x00] // 'a'
+        98 => [0x40, 0x7C, 0x42, 0x42, 0x42, 0x7C, 0x00, 0x00] // 'b'
+        99 => [0x00, 0x3C, 0x40, 0x40, 0x40, 0x3C, 0x00, 0x00] // 'c'
+        100 => [0x02, 0x3E, 0x42, 0x42, 0x42, 0x3E, 0x00, 0x00] // 'd'
+        101 => [0x00, 0x3C, 0x42, 0x7E, 0x40, 0x3C, 0x00, 0x00] // 'e'
+        102 => [0x1C, 0x20, 0x78, 0x20, 0x20, 0x20, 0x00, 0x00] // 'f'
+        103 => [0x00, 0x3E, 0x42, 0x42, 0x3E, 0x02, 0x3C, 0x00] // 'g'
+        104 => [0x40, 0x7C, 0x42, 0x42, 0x42, 0x42, 0x00, 0x00] // 'h'
+        105 => [0x18, 0x00, 0x38, 0x18, 0x18, 0x3C, 0x00, 0x00] // 'i'
+        106 => [0x08, 0x00, 0x18, 0x08, 0x08, 0x48, 0x30, 0x00] // 'j'
+        107 => [0x40, 0x44, 0x48, 0x70, 0x48, 0x44, 0x00, 0x00] // 'k'
+        108 => [0x38, 0x18, 0x18, 0x18, 0x18, 0x3C, 0x00, 0x00] // 'l'
+        109 => [0x00, 0x6C, 0x52, 0x52, 0x42, 0x42, 0x00, 0x00] // 'm'
+        110 => [0x00, 0x7C, 0x42, 0x42, 0x42, 0x42, 0x00, 0x00] // 'n'
+        111 => [0x00, 0x3C, 0x42, 0x42, 0x42, 0x3C, 0x00, 0x00] // 'o'
+        112 => [0x00, 0x7C, 0x42, 0x42, 0x7C, 0x40, 0x40, 0x00] // 'p'
+        113 => [0x00, 0x3E, 0x42, 0x42, 0x3E, 0x02, 0x02, 0x00] // 'q'
+        114 => [0x00, 0x5C, 0x62, 0x40, 0x40, 0x40, 0x00, 0x00] // 'r'
+        115 => [0x00, 0x3E, 0x40, 0x3C, 0x02, 0x7C, 0x00, 0x00] // 's'
+        116 => [0x20, 0x7C, 0x20, 0x20, 0x22, 0x1C, 0x00, 0x00] // 't'
+        117 => [0x00, 0x42, 0x42, 0x42, 0x42, 0x3E, 0x00, 0x00] // 'u'
+        118 => [0x00, 0x42, 0x42, 0x24, 0x24, 0x18, 0x00, 0x00] // 'v'
+        119 => [0x00, 0x42, 0x42, 0x5A, 0x66, 0x42, 0x00, 0x00] // 'w'
+        120 => [0x00, 0x42, 0x24, 0x18, 0x24, 0x42, 0x00, 0x00] // 'x'
+        121 => [0x00, 0x42, 0x42, 0x3E, 0x02, 0x3C, 0x00, 0x00] // 'y'
+        122 => [0x00, 0x7E, 0x08, 0x10, 0x20, 0x7E, 0x00, 0x00] // 'z'
+        123 => [0x0C, 0x18, 0x30, 0x30, 0x18, 0x0C, 0x00, 0x00] // '{'
+        124 => [0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x00] // '|'
+        125 => [0x30, 0x18, 0x0C, 0x0C, 0x18, 0x30, 0x00, 0x00] // '}'
+        126 => [0x32, 0x4C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00] // '~'
+        196 => [0x24, 0x00, 0x3C, 0x42, 0x7E, 0x42, 0x42, 0x00] // 'Ä'
+        214 => [0x24, 0x00, 0x3C, 0x42, 0x42, 0x42, 0x3C, 0x00] // 'Ö'
+        220 => [0x24, 0x00, 0x42, 0x42, 0x42, 0x42, 0x3C, 0x00] // 'Ü'
+        228 => [0x24, 0x00, 0x3C, 0x02, 0x3E, 0x42, 0x3E, 0x00] // 'ä'
+        246 => [0x24, 0x00, 0x3C, 0x42, 0x42, 0x42, 0x3C, 0x00] // 'ö'
+        252 => [0x24, 0x00, 0x42, 0x42, 0x42, 0x42, 0x3E, 0x00] // 'ü'
+        223 => [0x3C, 0x42, 0x42, 0x7C, 0x42, 0x42, 0x5C, 0x00] // 'ß'
+        _ => [0x7E, 0x42, 0x5A, 0x5A, 0x42, 0x7E, 0x00, 0x00]
+    }
+}
+
+pub fn Framebuffer.draw_text(mut fb: Framebuffer, x: i64, y: i64, text: str, c: Color, scale: i64) {
+    let sc = if (scale < 1) { 1 } else { scale }
+    let adv = 8 * sc
+    let cx = x
+    let cy = y
+    for ch in text.chars() {
+        if (ch == 10) {
+            cx = x
+            cy += 10 * sc
+            continue
+        }
+        let rows = glyph_rows(ch)
+        for ry in 0..8 {
+            let bits = rows[ry]
+            if (bits == 0) {
+                continue
+            }
+            for rx in 0..8 {
+                let mask: u8 = 0x80 >> rx.to_u8()
+                if ((bits & mask) != 0) {
+                    if (sc == 1) {
+                        fb.blend_pixel(cx + rx.to_i64(), cy + ry.to_i64(), c)
+                    } else {
+                        fb.fill_rect(
+                            Rect {
+                                x: cx + rx.to_i64() * sc,
+                                y: cy + ry.to_i64() * sc,
+                                w: sc,
+                                h: sc,
+                            },
+                            c,
+                        )
+                    }
+                }
+            }
+        }
+        cx += adv
+    }
+}

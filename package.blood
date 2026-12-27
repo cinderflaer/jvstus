@@ -1,5 +1,19 @@
 Package {
     name: "jvstus"
-    version: "0.3.0"
+    version: "0.4.0"
     entry: "jvstus.main"
+    ffi: Ffi {
+        symbols: [
+            "socket",
+            "connect",
+            "sendmsg",
+            "recvmsg",
+            "memfd_create",
+            "ftruncate",
+            "mmap",
+            "munmap",
+            "poll",
+            "close",
+        ]
+    }
 }

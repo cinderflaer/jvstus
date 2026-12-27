@@ -1,0 +1,635 @@
+namespace jvstus
+
+extern service WaylandSys {
+    fn socket(domain: i32, typ: i32, protocol: i32) -> i32 = "socket"
+    fn connect(fd: i32, @ptr addr: [u8], addrlen: u32) -> i32 = "connect"
+    fn sendmsg(fd: i32, msg: std.ffi.Ptr<u8>, flags: i32) -> i64 = "sendmsg"
+    fn recvmsg(fd: i32, msg: std.ffi.MutPtr<u8>, flags: i32) -> i64 = "recvmsg"
+    fn memfd_create(@ptr name: [u8], flags: u32) -> i32 = "memfd_create"
+    fn ftruncate(fd: i32, length: i64) -> i32 = "ftruncate"
+    fn mmap(addr: u64, length: u64, prot: i32, flags: i32, fd: i32, offset: i64) -> u64 = "mmap"
+    fn munmap(addr: u64, length: u64) -> i32 = "munmap"
+    fn poll(@ptr mut fds: [u8], nfds: u64, timeout: i32) -> i32 = "poll"
+    fn close(fd: i32) -> i32 = "close"
+}
+
+pub struct WaylandError {
+    pub message: str
+}
+
+// Linux x86_64 constants
+priv const AF_UNIX: i32 = 1
+priv const SOCK_STREAM: i32 = 1
+priv const SOCK_CLOEXEC: i32 = 0x80000
+priv const MSG_DONTWAIT: i32 = 0x40
+priv const MSG_NOSIGNAL: i32 = 0x4000
+priv const MSG_CMSG_CLOEXEC: i32 = 0x40000000
+priv const MFD_CLOEXEC: u32 = 1
+priv const PROT_READ: i32 = 1
+priv const PROT_WRITE: i32 = 2
+priv const MAP_SHARED: i32 = 1
+priv const MAP_PRIVATE: i32 = 2
+priv const MAP_ANONYMOUS: i32 = 0x20
+priv const MAP_FAILED: u64 = 0xFFFFFFFFFFFFFFFF
+priv const SOL_SOCKET: i32 = 1
+priv const SCM_RIGHTS: i32 = 1
+priv const POLLIN: i16 = 1
+
+// Fixed Wayland object IDs
+priv const ID_DISPLAY: u32 = 1
+priv const ID_REGISTRY: u32 = 2
+priv const ID_COMPOSITOR: u32 = 3
+priv const ID_SHM: u32 = 4
+priv const ID_XDG_WM_BASE: u32 = 5
+priv const ID_SEAT: u32 = 6
+priv const ID_SURFACE: u32 = 7
+priv const ID_XDG_SURFACE: u32 = 8
+priv const ID_XDG_TOPLEVEL: u32 = 9
+priv const ID_POINTER: u32 = 10
+priv const ID_KEYBOARD: u32 = 11
+priv const ID_SHM_POOL: u32 = 12
+priv const ID_BUFFER: u32 = 13
+priv const ID_SYNC_INIT: u32 = 14
+priv const ID_SYNC_BIND: u32 = 15
+
+// Scratch page offsets (8192 bytes allocated via anonymous mmap)
+priv const SCRATCH_SIZE: u64 = 8192
+priv const OFF_SEND_DATA: u64 = 0
+priv const OFF_RECV_DATA: u64 = 2048
+priv const OFF_CMSG: u64 = 6144
+priv const OFF_IOV: u64 = 6400
+priv const OFF_MSG: u64 = 6432
+
+priv const WL_SHM_FORMAT_XRGB8888: u32 = 1
+priv const WL_SEAT_CAP_POINTER: u32 = 1
+priv const WL_SEAT_CAP_KEYBOARD: u32 = 2
+priv const BTN_LEFT: u32 = 272
+
+priv fn write_u32_le(p: std.ffi.MutPtr<u8>, off: u64, v: u32) needs { std.Unsafe } {
+    p.write_at(off, (v & 0xFF).to_u8())
+    p.write_at(off + 1, ((v >> 8) & 0xFF).to_u8())
+    p.write_at(off + 2, ((v >> 16) & 0xFF).to_u8())
+    p.write_at(off + 3, ((v >> 24) & 0xFF).to_u8())
+}
+
+priv fn write_u64_le(p: std.ffi.MutPtr<u8>, off: u64, v: u64) needs { std.Unsafe } {
+    for i in 0..8 {
+        let shift = (i * 8).to_u8()
+        p.write_at(off + i, ((v >> shift.to_u64()) & 0xFF).to_u8())
+    }
+}
+
+priv fn read_u32_le(b: [u8], off: u64) -> u32 {
+    if (off + 4 > b.len()) {
+        return 0
+    }
+    b[off].to_u32()
+        | (b[off + 1].to_u32() << 8)
+        | (b[off + 2].to_u32() << 16)
+        | (b[off + 3].to_u32() << 24)
+}
+
+priv fn read_i32_le(b: [u8], off: u64) -> i32 {
+    read_u32_le(b, off).to_i32()
+}
+
+priv fn read_wl_str(b: [u8], off: u64) -> str {
+    let slen = read_u32_le(b, off).to_u64()
+    if (slen <= 1 || off + 4 + slen > b.len()) {
+        return ""
+    }
+    let out = std.bytes.Bytes.new()
+    for i in 0..(slen - 1) {
+        out.push_byte(b[off + 4 + i])
+    }
+    out.to_str() catch { std.Malformed { .. } => "" }
+}
+
+priv fn push_wl_str(mut out: std.bytes.Bytes, s: str) {
+    let slen = s.len() + 1
+    out.push_u32_le(slen.to_u32())
+    out.push_str(s)
+    out.push_byte(0)
+    let rem = slen % 4
+    if (rem != 0) {
+        for _ in 0..(4 - rem) {
+            out.push_byte(0)
+        }
+    }
+}
+
+priv fn push_wl_header(mut out: std.bytes.Bytes, obj_id: u32, opcode: u16, size_bytes: u16) {
+    out.push_u32_le(obj_id)
+    let word = (size_bytes.to_u32() << 16) | opcode.to_u32()
+    out.push_u32_le(word)
+}
+
+priv fn send_wl_msg(
+    fd: i32,
+    scratch: u64,
+    payload: [u8],
+    pass_fd: Option<i32>,
+) needs { WaylandSys, std.Unsafe } fails { WaylandError } {
+    if (payload.len() > 2048) {
+        fail WaylandError { message: "wayland outgoing message exceeds scratch buffer" }
+    }
+    let base = std.ffi.MutPtr<u8>.from_raw(scratch)
+    for i in 0..payload.len() {
+        base.write_at(OFF_SEND_DATA + i, payload[i])
+    }
+    // struct iovec
+    write_u64_le(base, OFF_IOV, scratch + OFF_SEND_DATA)
+    write_u64_le(base, OFF_IOV + 8, payload.len())
+
+    // zero struct msghdr (56 bytes)
+    for i in 0..56 {
+        base.write_at(OFF_MSG + i, 0)
+    }
+    write_u64_le(base, OFF_MSG + 16, scratch + OFF_IOV)
+    write_u64_le(base, OFF_MSG + 24, 1)
+
+    if pass_fd is .Some(anc_fd) {
+        // cmsghdr + 1 fd (24 bytes aligned)
+        for i in 0..24 {
+            base.write_at(OFF_CMSG + i, 0)
+        }
+        write_u64_le(base, OFF_CMSG + 0, 20)
+        write_u32_le(base, OFF_CMSG + 8, SOL_SOCKET.to_u32())
+        write_u32_le(base, OFF_CMSG + 12, SCM_RIGHTS.to_u32())
+        write_u32_le(base, OFF_CMSG + 16, anc_fd.to_u32())
+        write_u64_le(base, OFF_MSG + 32, scratch + OFF_CMSG)
+        write_u64_le(base, OFF_MSG + 40, 24)
+    }
+
+    let msg_ptr = std.ffi.Ptr<u8>.from_raw(scratch + OFF_MSG)
+    let rc = WaylandSys.sendmsg(fd, msg_ptr, MSG_NOSIGNAL)
+    if (rc < 0) {
+        fail WaylandError { message: "wayland sendmsg failed" }
+    }
+}
+
+priv fn recv_wl_into(fd: i32, scratch: u64, mut accum: std.bytes.Bytes) -> bool needs { WaylandSys, std.Unsafe } {
+    let base = std.ffi.MutPtr<u8>.from_raw(scratch)
+    write_u64_le(base, OFF_IOV, scratch + OFF_RECV_DATA)
+    write_u64_le(base, OFF_IOV + 8, 4096)
+    for i in 0..56 {
+        base.write_at(OFF_MSG + i, 0)
+    }
+    write_u64_le(base, OFF_MSG + 16, scratch + OFF_IOV)
+    write_u64_le(base, OFF_MSG + 24, 1)
+
+    let msg_ptr = std.ffi.MutPtr<u8>.from_raw(scratch + OFF_MSG)
+    let n = WaylandSys.recvmsg(fd, msg_ptr, MSG_DONTWAIT | MSG_CMSG_CLOEXEC)
+    if (n <= 0) {
+        return false
+    }
+    let data_ptr = std.ffi.Ptr<u8>.from_raw(scratch + OFF_RECV_DATA)
+    for i in 0..n.to_u64() {
+        accum.push_byte(data_ptr.read_at(i))
+    }
+    true
+}
+
+priv fn evdev_to_ascii(key: u32, shift: bool) -> Option<u8> {
+    if (key == 14) { return .Some(8) } // Backspace
+    if (key == 57) { return .Some(' ') }
+    if (key == 28) { return .Some('\n') }
+    let ch: u8 = match key {
+        2 => if (shift) { '!' } else { '1' }
+        3 => if (shift) { '@' } else { '2' }
+        4 => if (shift) { '#' } else { '3' }
+        5 => if (shift) { '$' } else { '4' }
+        6 => if (shift) { '%' } else { '5' }
+        7 => if (shift) { '^' } else { '6' }
+        8 => if (shift) { '&' } else { '7' }
+        9 => if (shift) { '*' } else { '8' }
+        10 => if (shift) { '(' } else { '9' }
+        11 => if (shift) { ')' } else { '0' }
+        12 => if (shift) { '_' } else { '-' }
+        13 => if (shift) { '+' } else { '=' }
+        16 => if (shift) { 'Q' } else { 'q' }
+        17 => if (shift) { 'W' } else { 'w' }
+        18 => if (shift) { 'E' } else { 'e' }
+        19 => if (shift) { 'R' } else { 'r' }
+        20 => if (shift) { 'T' } else { 't' }
+        21 => if (shift) { 'Y' } else { 'y' }
+        22 => if (shift) { 'U' } else { 'u' }
+        23 => if (shift) { 'I' } else { 'i' }
+        24 => if (shift) { 'O' } else { 'o' }
+        25 => if (shift) { 'P' } else { 'p' }
+        30 => if (shift) { 'A' } else { 'a' }
+        31 => if (shift) { 'S' } else { 's' }
+        32 => if (shift) { 'D' } else { 'd' }
+        33 => if (shift) { 'F' } else { 'f' }
+        34 => if (shift) { 'G' } else { 'g' }
+        35 => if (shift) { 'H' } else { 'h' }
+        36 => if (shift) { 'J' } else { 'j' }
+        37 => if (shift) { 'K' } else { 'k' }
+        38 => if (shift) { 'L' } else { 'l' }
+        39 => if (shift) { ':' } else { ';' }
+        40 => if (shift) { '"' } else { '\'' }
+        44 => if (shift) { 'Z' } else { 'z' }
+        45 => if (shift) { 'X' } else { 'x' }
+        46 => if (shift) { 'C' } else { 'c' }
+        47 => if (shift) { 'V' } else { 'v' }
+        48 => if (shift) { 'B' } else { 'b' }
+        49 => if (shift) { 'N' } else { 'n' }
+        50 => if (shift) { 'M' } else { 'm' }
+        51 => if (shift) { '<' } else { ',' }
+        52 => if (shift) { '>' } else { '.' }
+        53 => if (shift) { '?' } else { '/' }
+        _ => return .None
+    }
+    .Some(ch)
+}
+
+priv fn connect_wayland_socket() -> i32 needs { std.sys.Env, WaylandSys } fails { WaylandError } {
+    let .Some(runtime_dir) = std.sys.Env.var("XDG_RUNTIME_DIR") else {
+        fail WaylandError { message: "XDG_RUNTIME_DIR is not set; cannot connect to Wayland" }
+    }
+    let display = if std.sys.Env.var("WAYLAND_DISPLAY") is .Some(d) {
+        if (d.len() > 0) { d } else { "wayland-0" }
+    } else {
+        "wayland-0"
+    }
+    let sock_path = if (display.starts_with("/")) {
+        display
+    } else {
+        "$runtime_dir/$display"
+    }
+    if (sock_path.len() >= 107) {
+        fail WaylandError { message: "Wayland socket path exceeds sun_path limit" }
+    }
+    let fd = WaylandSys.socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0)
+    if (fd < 0) {
+        fail WaylandError { message: "failed to create AF_UNIX socket for Wayland" }
+    }
+    let addr = std.bytes.Bytes.with_capacity(110)
+    addr.push_u16_le(AF_UNIX.to_u16())
+    addr.push_str(sock_path)
+    while (addr.len() < 110) {
+        addr.push_byte(0)
+    }
+    let addrlen = (2 + sock_path.len() + 1).to_u32()
+    if (WaylandSys.connect(fd, addr.view_of(), addrlen) < 0) {
+        let _ = WaylandSys.close(fd)
+        fail WaylandError { message: "failed to connect to Wayland socket: $sock_path" }
+    }
+    fd
+}
+
+priv fn wl_display_get_registry(fd: i32, scratch: u64) needs { WaylandSys, std.Unsafe } fails { WaylandError } {
+    let b = std.bytes.Bytes.new()
+    push_wl_header(mut b, ID_DISPLAY, 1, 12)
+    b.push_u32_le(ID_REGISTRY)
+    send_wl_msg(fd, scratch, b.view_of(), .None)?
+}
+
+priv fn wl_display_sync(fd: i32, scratch: u64, cb_id: u32) needs { WaylandSys, std.Unsafe } fails { WaylandError } {
+    let b = std.bytes.Bytes.new()
+    push_wl_header(mut b, ID_DISPLAY, 0, 12)
+    b.push_u32_le(cb_id)
+    send_wl_msg(fd, scratch, b.view_of(), .None)?
+}
+
+priv fn wl_registry_bind(
+    fd: i32,
+    scratch: u64,
+    name: u32,
+    iface: str,
+    version: u32,
+    new_id: u32,
+) needs { WaylandSys, std.Unsafe } fails { WaylandError } {
+    let body = std.bytes.Bytes.new()
+    body.push_u32_le(name)
+    push_wl_str(mut body, iface)
+    body.push_u32_le(version)
+    body.push_u32_le(new_id)
+    let total = (8 + body.len()).to_u16()
+    let b = std.bytes.Bytes.new()
+    push_wl_header(mut b, ID_REGISTRY, 0, total)
+    b.push_bytes(body.view_of())
+    send_wl_msg(fd, scratch, b.view_of(), .None)?
+}
+
+priv fn wl_destroy_id(fd: i32, scratch: u64, obj_id: u32, opcode: u16) needs { WaylandSys, std.Unsafe } {
+    let b = std.bytes.Bytes.new()
+    push_wl_header(mut b, obj_id, opcode, 8)
+    send_wl_msg(fd, scratch, b.view_of(), .None) catch { WaylandError { .. } => {} }
+}
+
+priv fn wl_create_and_present(
+    fd: i32,
+    scratch: u64,
+    shm_fd: i32,
+    shm_addr: u64,
+    shm_size: u64,
+    ui: UiState,
+    fb: Framebuffer,
+    pool_alive: bool,
+) -> bool needs { WaylandSys, std.Unsafe } fails { WaylandError } {
+    let stride = (fb.w * 4).to_u32()
+    let needed = fb.w * fb.h * 4
+    if (needed > shm_size) {
+        return pool_alive
+    }
+    let dst = std.ffi.MutPtr<u32>.from_raw(shm_addr)
+    for i in 0..fb.pixels.len() {
+        dst.write_at(i, fb.pixels[i])
+    }
+    if (pool_alive) {
+        wl_destroy_id(fd, scratch, ID_BUFFER, 0)
+        wl_destroy_id(fd, scratch, ID_SHM_POOL, 1)
+    }
+    // wl_shm.create_pool(id, fd, size)
+    let p_msg = std.bytes.Bytes.new()
+    push_wl_header(mut p_msg, ID_SHM, 0, 16)
+    p_msg.push_u32_le(ID_SHM_POOL)
+    p_msg.push_u32_le(needed.to_u32())
+    send_wl_msg(fd, scratch, p_msg.view_of(), .Some(shm_fd))?
+
+    // wl_shm_pool.create_buffer(id, offset, w, h, stride, format)
+    let buf_msg = std.bytes.Bytes.new()
+    push_wl_header(mut buf_msg, ID_SHM_POOL, 0, 32)
+    buf_msg.push_u32_le(ID_BUFFER)
+    buf_msg.push_u32_le(0)
+    buf_msg.push_u32_le(fb.w.to_u32())
+    buf_msg.push_u32_le(fb.h.to_u32())
+    buf_msg.push_u32_le(stride)
+    buf_msg.push_u32_le(WL_SHM_FORMAT_XRGB8888)
+    send_wl_msg(fd, scratch, buf_msg.view_of(), .None)?
+
+    // wl_surface.attach(buffer, 0, 0)
+    let att = std.bytes.Bytes.new()
+    push_wl_header(mut att, ID_SURFACE, 1, 20)
+    att.push_u32_le(ID_BUFFER)
+    att.push_u32_le(0)
+    att.push_u32_le(0)
+    send_wl_msg(fd, scratch, att.view_of(), .None)?
+
+    // wl_surface.damage(0, 0, w, h)
+    let dmg = std.bytes.Bytes.new()
+    push_wl_header(mut dmg, ID_SURFACE, 2, 24)
+    dmg.push_u32_le(0)
+    dmg.push_u32_le(0)
+    dmg.push_u32_le(fb.w.to_u32())
+    dmg.push_u32_le(fb.h.to_u32())
+    send_wl_msg(fd, scratch, dmg.view_of(), .None)?
+
+    // wl_surface.commit()
+    let cmt = std.bytes.Bytes.new()
+    push_wl_header(mut cmt, ID_SURFACE, 6, 8)
+    send_wl_msg(fd, scratch, cmt.view_of(), .None)?
+    let _ = ui
+    true
+}
+
+priv fn alloc_shm(w: u64, h: u64) -> (i32, u64, u64) needs { WaylandSys } fails { WaylandError } {
+    let size = w * h * 4
+    let name = "jvstus-shm\0"
+    let shm_fd = WaylandSys.memfd_create(std.bytes.of_str(name).view_of(), MFD_CLOEXEC)
+    if (shm_fd < 0) {
+        fail WaylandError { message: "memfd_create failed" }
+    }
+    if (WaylandSys.ftruncate(shm_fd, size.to_i64()) < 0) {
+        let _ = WaylandSys.close(shm_fd)
+        fail WaylandError { message: "ftruncate on shm memfd failed" }
+    }
+    let addr = WaylandSys.mmap(0, size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd, 0)
+    if (addr == MAP_FAILED || addr == 0) {
+        let _ = WaylandSys.close(shm_fd)
+        fail WaylandError { message: "mmap on shm memfd failed" }
+    }
+    (shm_fd, addr, size)
+}
+
+pub fn run_wayland_loop(
+    mut ui: UiState,
+    on_event: (mut UiState, UiEvent) -> bool,
+) needs { std.sys.Env, WaylandSys, std.Unsafe } fails { WaylandError } {
+    let fd = connect_wayland_socket()?
+    defer { let _ = WaylandSys.close(fd) }
+
+    let scratch = WaylandSys.mmap(0, SCRATCH_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)
+    if (scratch == MAP_FAILED || scratch == 0) {
+        fail WaylandError { message: "failed to allocate Wayland scratch page" }
+    }
+    defer { let _ = WaylandSys.munmap(scratch, SCRATCH_SIZE) }
+
+    wl_display_get_registry(fd, scratch)?
+    wl_display_sync(fd, scratch, ID_SYNC_INIT)?
+
+    let accum = std.bytes.Bytes.new()
+    let has_compositor = false
+    let has_shm = false
+    let has_wm_base = false
+    let has_seat = false
+    let has_pointer = false
+    let has_keyboard = false
+    let configured = false
+    let pool_alive = false
+    let dirty = true
+    let pointer_x: i64 = 0
+    let pointer_y: i64 = 0
+    let shift_down = false
+    let init_done = false
+    let surface_created = false
+
+    let (shm_fd, shm_addr, shm_size) = alloc_shm(ui.width, ui.height)?
+    defer {
+        let _ = WaylandSys.munmap(shm_addr, shm_size)
+        let _ = WaylandSys.close(shm_fd)
+    }
+
+    let fb = Framebuffer.new(ui.width, ui.height, UiTheme.dark().bg)
+
+    while (ui.open) {
+        let pfd = std.bytes.Bytes.with_capacity(8)
+        pfd.push_u32_le(fd.to_u32())
+        pfd.push_u16_le(POLLIN.to_u16())
+        pfd.push_u16_le(0)
+        let _ = WaylandSys.poll(mut pfd.slice_mut(0, 8), 1, 16)
+        let _ = recv_wl_into(fd, scratch, mut accum)
+
+        // Parse complete Wayland events from accum
+        let consumed: u64 = 0
+        let view = accum.view_of()
+        while (consumed + 8 <= view.len()) {
+            let obj_id = read_u32_le(view, consumed)
+            let word = read_u32_le(view, consumed + 4)
+            let opcode = (word & 0xFFFF).to_u16()
+            let size = (word >> 16).to_u64()
+            if (size < 8 || consumed + size > view.len()) {
+                break
+            }
+            let payload_off = consumed + 8
+
+            if (obj_id == ID_REGISTRY && opcode == 0 && size >= 20) {
+                let name = read_u32_le(view, payload_off)
+                let iface = read_wl_str(view, payload_off + 4)
+                if (iface == "wl_compositor" && !has_compositor) {
+                    wl_registry_bind(fd, scratch, name, "wl_compositor", 4, ID_COMPOSITOR)?
+                    has_compositor = true
+                } else if (iface == "wl_shm" && !has_shm) {
+                    wl_registry_bind(fd, scratch, name, "wl_shm", 1, ID_SHM)?
+                    has_shm = true
+                } else if (iface == "xdg_wm_base" && !has_wm_base) {
+                    wl_registry_bind(fd, scratch, name, "xdg_wm_base", 1, ID_XDG_WM_BASE)?
+                    has_wm_base = true
+                } else if (iface == "wl_seat" && !has_seat) {
+                    wl_registry_bind(fd, scratch, name, "wl_seat", 5, ID_SEAT)?
+                    has_seat = true
+                }
+            } else if (obj_id == ID_SYNC_INIT && opcode == 0) {
+                init_done = true
+                if (!has_compositor || !has_shm || !has_wm_base) {
+                    fail WaylandError { message: "Wayland compositor missing required globals (compositor/shm/xdg_wm_base)" }
+                }
+                if (!surface_created) {
+                    // wl_compositor.create_surface(ID_SURFACE)
+                    let cs = std.bytes.Bytes.new()
+                    push_wl_header(mut cs, ID_COMPOSITOR, 0, 12)
+                    cs.push_u32_le(ID_SURFACE)
+                    send_wl_msg(fd, scratch, cs.view_of(), .None)?
+
+                    // xdg_wm_base.get_xdg_surface(ID_XDG_SURFACE, ID_SURFACE)
+                    let gs = std.bytes.Bytes.new()
+                    push_wl_header(mut gs, ID_XDG_WM_BASE, 2, 16)
+                    gs.push_u32_le(ID_XDG_SURFACE)
+                    gs.push_u32_le(ID_SURFACE)
+                    send_wl_msg(fd, scratch, gs.view_of(), .None)?
+
+                    // xdg_surface.get_toplevel(ID_XDG_TOPLEVEL)
+                    let gt = std.bytes.Bytes.new()
+                    push_wl_header(mut gt, ID_XDG_SURFACE, 1, 12)
+                    gt.push_u32_le(ID_XDG_TOPLEVEL)
+                    send_wl_msg(fd, scratch, gt.view_of(), .None)?
+
+                    // xdg_toplevel.set_title(ui.title)
+                    let t_body = std.bytes.Bytes.new()
+                    push_wl_str(mut t_body, ui.title)
+                    let st = std.bytes.Bytes.new()
+                    push_wl_header(mut st, ID_XDG_TOPLEVEL, 2, (8 + t_body.len()).to_u16())
+                    st.push_bytes(t_body.view_of())
+                    send_wl_msg(fd, scratch, st.view_of(), .None)?
+
+                    // initial wl_surface.commit()
+                    let cmt = std.bytes.Bytes.new()
+                    push_wl_header(mut cmt, ID_SURFACE, 6, 8)
+                    send_wl_msg(fd, scratch, cmt.view_of(), .None)?
+                    wl_display_sync(fd, scratch, ID_SYNC_BIND)?
+                    surface_created = true
+                }
+            } else if (obj_id == ID_XDG_WM_BASE && opcode == 0 && size >= 12) {
+                // ping -> pong
+                let serial = read_u32_le(view, payload_off)
+                let pong = std.bytes.Bytes.new()
+                push_wl_header(mut pong, ID_XDG_WM_BASE, 3, 12)
+                pong.push_u32_le(serial)
+                send_wl_msg(fd, scratch, pong.view_of(), .None)?
+            } else if (obj_id == ID_XDG_SURFACE && opcode == 0 && size >= 12) {
+                // configure -> ack_configure
+                let serial = read_u32_le(view, payload_off)
+                let ack = std.bytes.Bytes.new()
+                push_wl_header(mut ack, ID_XDG_SURFACE, 4, 12)
+                ack.push_u32_le(serial)
+                send_wl_msg(fd, scratch, ack.view_of(), .None)?
+                configured = true
+                dirty = true
+            } else if (obj_id == ID_XDG_TOPLEVEL && opcode == 0 && size >= 16) {
+                let nw = read_i32_le(view, payload_off)
+                let nh = read_i32_le(view, payload_off + 4)
+                if (nw > 0 && nh > 0) {
+                    let cw = nw.to_u64()
+                    let ch = nh.to_u64()
+                    if (cw != ui.width || ch != ui.height) {
+                        let t = ui.title.clone()
+                        let d = ui.dark
+                        ui.configure_window(t, cw, ch, d)
+                        ui.layout()
+                        dirty = true
+                    }
+                }
+            } else if (obj_id == ID_XDG_TOPLEVEL && opcode == 1) {
+                ui.open = false
+            } else if (obj_id == ID_SEAT && opcode == 0 && size >= 12) {
+                let caps = read_u32_le(view, payload_off)
+                if ((caps & WL_SEAT_CAP_POINTER) != 0 && !has_pointer) {
+                    let gp = std.bytes.Bytes.new()
+                    push_wl_header(mut gp, ID_SEAT, 0, 12)
+                    gp.push_u32_le(ID_POINTER)
+                    send_wl_msg(fd, scratch, gp.view_of(), .None)?
+                    has_pointer = true
+                }
+                if ((caps & WL_SEAT_CAP_KEYBOARD) != 0 && !has_keyboard) {
+                    let gk = std.bytes.Bytes.new()
+                    push_wl_header(mut gk, ID_SEAT, 1, 12)
+                    gk.push_u32_le(ID_KEYBOARD)
+                    send_wl_msg(fd, scratch, gk.view_of(), .None)?
+                    has_keyboard = true
+                }
+            } else if (obj_id == ID_POINTER && opcode == 2 && size >= 20) {
+                // motion: time(u32), sx(fixed 24.8), sy(fixed 24.8)
+                pointer_x = (read_i32_le(view, payload_off + 4) / 256).to_i64()
+                pointer_y = (read_i32_le(view, payload_off + 8) / 256).to_i64()
+                ui.handle_pointer_move(pointer_x, pointer_y)
+                dirty = true
+            } else if (obj_id == ID_POINTER && opcode == 3 && size >= 24) {
+                // button: serial, time, button, state
+                let btn = read_u32_le(view, payload_off + 8)
+                let state = read_u32_le(view, payload_off + 12)
+                if (btn == BTN_LEFT) {
+                    let pressed = state != 0
+                    if ui.handle_pointer_button(pointer_x, pointer_y, pressed) is .Some(ev) {
+                        if (!on_event(mut ui, ev)) {
+                            ui.open = false
+                        }
+                    }
+                    ui.layout()
+                    dirty = true
+                }
+            } else if (obj_id == ID_KEYBOARD && opcode == 3 && size >= 24) {
+                // key: serial, time, key, state
+                let key = read_u32_le(view, payload_off + 8)
+                let state = read_u32_le(view, payload_off + 12)
+                if (key == 42 || key == 54) {
+                    shift_down = state != 0
+                } else if (state != 0) {
+                    if (key == 1) {
+                        // Escape closes window
+                        ui.open = false
+                    } else if evdev_to_ascii(key, shift_down) is .Some(ch) {
+                        if ui.handle_text_char(ch) is .Some(ev) {
+                            if (!on_event(mut ui, ev)) {
+                                ui.open = false
+                            }
+                        }
+                        ui.layout()
+                        dirty = true
+                    }
+                }
+            }
+
+            consumed += size
+        }
+
+        if (consumed > 0) {
+            let next = std.bytes.Bytes.new()
+            let cur = accum.view_of()
+            if (consumed < cur.len()) {
+                next.push_bytes(cur[consumed..cur.len()])
+            }
+            accum = next
+        }
+
+        if (init_done && configured && dirty && ui.open) {
+            ui.layout()
+            if (fb.w != ui.width || fb.h != ui.height) {
+                fb = Framebuffer.new(ui.width, ui.height, UiTheme.dark().bg)
+            }
+            ui.render(mut fb)
+            pool_alive = wl_create_and_present(fd, scratch, shm_fd, shm_addr, shm_size, ui, fb, pool_alive)?
+            dirty = false
+        }
+    }
+}

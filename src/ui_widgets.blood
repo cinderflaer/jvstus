@@ -1,0 +1,882 @@
+namespace jvstus
+
+@derive(Copy, Eq)
+pub struct UiTheme {
+    pub bg: Color
+    pub surface: Color
+    pub surface_alt: Color
+    pub border: Color
+    pub accent: Color
+    pub accent_text: Color
+    pub text: Color
+    pub muted: Color
+    pub ok: Color
+    pub warn: Color
+    pub danger: Color
+}
+
+pub fn UiTheme.dark() -> UiTheme {
+    UiTheme {
+        bg: Color.rgb(0x18, 0x17, 0x15),
+        surface: Color.rgb(0x22, 0x21, 0x1F),
+        surface_alt: Color.rgb(0x2C, 0x2B, 0x28),
+        border: Color.rgb(0x3D, 0x3B, 0x37),
+        accent: Color.rgb(0xD9, 0x77, 0x57),
+        accent_text: Color.rgb(0x18, 0x17, 0x15),
+        text: Color.rgb(0xEA, 0xE6, 0xDD),
+        muted: Color.rgb(0xA6, 0xA1, 0x97),
+        ok: Color.rgb(0x6C, 0xA9, 0x7F),
+        warn: Color.rgb(0xD9, 0xA4, 0x41),
+        danger: Color.rgb(0xD6, 0x5A, 0x5A),
+    }
+}
+
+pub fn UiTheme.light() -> UiTheme {
+    UiTheme {
+        bg: Color.rgb(0xF5, 0xF1, 0xE8),
+        surface: Color.rgb(0xEC, 0xE6, 0xDA),
+        surface_alt: Color.rgb(0xE2, 0xDA, 0xCB),
+        border: Color.rgb(0xC9, 0xC0, 0xB0),
+        accent: Color.rgb(0xC2, 0x5A, 0x38),
+        accent_text: Color.rgb(0xF5, 0xF1, 0xE8),
+        text: Color.rgb(0x1E, 0x1D, 0x1B),
+        muted: Color.rgb(0x64, 0x5E, 0x54),
+        ok: Color.rgb(0x2F, 0x7D, 0x4C),
+        warn: Color.rgb(0xA6, 0x6E, 0x12),
+        danger: Color.rgb(0xB8, 0x3B, 0x3B),
+    }
+}
+
+@derive(Eq)
+pub enum StageShape {
+    Rect { x: i64, y: i64, w: i64, h: i64, color: str }
+    Circle { cx: i64, cy: i64, r: i64, color: str }
+    Line { x1: i64, y1: i64, x2: i64, y2: i64, color: str }
+}
+
+@derive(Eq)
+pub struct LayerRow {
+    pub index: u64
+    pub text: str
+}
+
+@derive(Eq)
+pub enum UiWidget {
+    Title { id: str, text: str }
+    Text { id: str, text: str }
+    Button { id: str, label: str, handler: str }
+    Input { id: str, label: str, value: str, handler: str }
+    Toggle { id: str, label: str, checked: bool, handler: str }
+    Slider { id: str, label: str, value: i64, min: i64, max: i64, handler: str }
+    Progress { id: str, value: i64, max: i64 }
+    Badge { id: str, text: str, tone: str }
+    ListView { id: str, rows: Vec<LayerRow>, total_len: u64 }
+    Stage { id: str, width: u64, height: u64, shapes: Vec<StageShape> }
+}
+
+@derive(Eq)
+pub enum UiEventArg {
+    None
+    Str(str)
+    Int(i64)
+    Bool(bool)
+}
+
+@derive(Eq)
+pub struct UiEvent {
+    pub handler: str
+    pub arg: UiEventArg
+}
+
+pub struct UiState {
+    pub title: str
+    pub width: u64
+    pub height: u64
+    pub dark: bool
+    pub open: bool
+    pub widgets: Vec<UiWidget>
+    pub rects: Vec<Rect>
+    pub hovered_idx: Option<u64>
+    pub pressed_idx: Option<u64>
+    pub focused_idx: Option<u64>
+}
+
+pub fn UiState.new() -> UiState {
+    UiState {
+        title: "jvstus",
+        width: 640,
+        height: 480,
+        dark: true,
+        open: false,
+        widgets: [],
+        rects: [],
+        hovered_idx: .None,
+        pressed_idx: .None,
+        focused_idx: .None,
+    }
+}
+
+priv fn clamp_u64(v: u64, lo: u64, hi: u64) -> u64 {
+    if (v < lo) {
+        lo
+    } else if (v > hi) {
+        hi
+    } else {
+        v
+    }
+}
+
+priv fn clamp_i64(v: i64, lo: i64, hi: i64) -> i64 {
+    if (v < lo) {
+        lo
+    } else if (v > hi) {
+        hi
+    } else {
+        v
+    }
+}
+
+priv fn widget_id(w: UiWidget) -> str {
+    match w {
+        .Title { id, .. } => id.clone()
+        .Text { id, .. } => id.clone()
+        .Button { id, .. } => id.clone()
+        .Input { id, .. } => id.clone()
+        .Toggle { id, .. } => id.clone()
+        .Slider { id, .. } => id.clone()
+        .Progress { id, .. } => id.clone()
+        .Badge { id, .. } => id.clone()
+        .ListView { id, .. } => id.clone()
+        .Stage { id, .. } => id.clone()
+    }
+}
+
+priv fn find_widget_idx(u: UiState, id: str) -> Option<u64> {
+    for i in 0..u.widgets.len() {
+        if (widget_id(u.widgets[i]) == id) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn UiState.configure_window(mut u: UiState, title: str, width: u64, height: u64, dark: bool) {
+    u.title = title.clone()
+    u.width = clamp_u64(width, 240, 1920)
+    u.height = clamp_u64(height, 180, 1200)
+    u.dark = dark
+}
+
+pub fn UiState.upsert_widget(mut u: UiState, w: UiWidget) {
+    let id = widget_id(w)
+    if find_widget_idx(u, id) is .Some(i) {
+        u.widgets[i] = w.clone()
+    } else {
+        u.widgets.push(w.clone())
+        u.rects.push(Rect { x: 0, y: 0, w: 0, h: 0 })
+    }
+}
+
+pub fn UiState.set_text_or_value(
+    mut u: UiState,
+    id: str,
+    str_val: str,
+    int_val: Option<i64>,
+    bool_val: Option<bool>,
+    list_rows: Option<Vec<LayerRow>>,
+    list_len: u64,
+) -> bool {
+    let .Some(i) = find_widget_idx(u, id) else { return false }
+    let updated: UiWidget = match u.widgets[i] {
+        .Title { id: wid, .. } => .Title { id: wid.clone(), text: str_val.clone() }
+        .Text { id: wid, .. } => .Text { id: wid.clone(), text: str_val.clone() }
+        .Button { id: wid, handler, .. } => .Button {
+            id: wid.clone(),
+            label: str_val.clone(),
+            handler: handler.clone(),
+        }
+        .Input { id: wid, label, handler, .. } => .Input {
+            id: wid.clone(),
+            label: label.clone(),
+            value: str_val.clone(),
+            handler: handler.clone(),
+        }
+        .Toggle { id: wid, label, checked, handler } => {
+            let next_c = if bool_val is .Some(bv) {
+                bv
+            } else if int_val is .Some(iv) {
+                iv != 0
+            } else {
+                !checked
+            }
+            .Toggle {
+                id: wid.clone(),
+                label: label.clone(),
+                checked: next_c,
+                handler: handler.clone(),
+            }
+        }
+        .Slider { id: wid, label, value, min, max, handler } => {
+            let raw_v = if int_val is .Some(iv) { iv } else { value }
+            .Slider {
+                id: wid.clone(),
+                label: label.clone(),
+                value: clamp_i64(raw_v, min, max),
+                min: min,
+                max: max,
+                handler: handler.clone(),
+            }
+        }
+        .Progress { id: wid, value, max } => {
+            let raw_v = if int_val is .Some(iv) { iv } else { value }
+            .Progress {
+                id: wid.clone(),
+                value: clamp_i64(raw_v, 0, max),
+                max: max,
+            }
+        }
+        .Badge { id: wid, tone, .. } => .Badge {
+            id: wid.clone(),
+            text: str_val.clone(),
+            tone: tone.clone(),
+        }
+        .ListView { id: wid, rows, total_len } => {
+            if list_rows is .Some(next_rows) {
+                .ListView {
+                    id: wid.clone(),
+                    rows: next_rows.clone(),
+                    total_len: list_len,
+                }
+            } else {
+                .ListView {
+                    id: wid.clone(),
+                    rows: rows.clone(),
+                    total_len: total_len,
+                }
+            }
+        }
+        .Stage { id: wid, width, height, shapes } => .Stage {
+            id: wid.clone(),
+            width: width,
+            height: height,
+            shapes: shapes.clone(),
+        }
+    }
+    u.widgets[i] = updated
+    true
+}
+
+pub fn UiState.stage_push(mut u: UiState, id: str, shape: StageShape) -> bool {
+    let .Some(i) = find_widget_idx(u, id) else { return false }
+    if u.widgets[i] is .Stage { id: wid, width, height, shapes } {
+        let next_shapes = shapes.clone()
+        let next_id = wid.clone()
+        next_shapes.push(shape.clone())
+        u.widgets[i] = .Stage {
+            id: next_id,
+            width: width,
+            height: height,
+            shapes: next_shapes,
+        }
+        return true
+    }
+    false
+}
+
+pub fn UiState.stage_clear(mut u: UiState, id: str) -> bool {
+    let .Some(i) = find_widget_idx(u, id) else { return false }
+    if u.widgets[i] is .Stage { id: wid, width, height, .. } {
+        u.widgets[i] = .Stage {
+            id: wid.clone(),
+            width: width,
+            height: height,
+            shapes: [],
+        }
+        return true
+    }
+    false
+}
+
+pub fn UiState.get_str_value(u: UiState, id: str) -> Option<UiEventArg> {
+    let .Some(i) = find_widget_idx(u, id) else { return .None }
+    match u.widgets[i] {
+        .Title { text, .. } => .Some(.Str(text.clone()))
+        .Text { text, .. } => .Some(.Str(text.clone()))
+        .Input { value, .. } => .Some(.Str(value.clone()))
+        .Toggle { checked, .. } => .Some(.Bool(checked))
+        .Slider { value, .. } => .Some(.Int(value))
+        .Progress { value, .. } => .Some(.Int(value))
+        .Badge { text, .. } => .Some(.Str(text.clone()))
+        _ => .None
+    }
+}
+
+priv fn widget_height(w: UiWidget) -> i64 {
+    match w {
+        .Title { .. } => 28
+        .Text { .. } => 20
+        .Button { .. } => 32
+        .Input { .. } => 44
+        .Toggle { .. } => 26
+        .Slider { .. } => 38
+        .Progress { .. } => 22
+        .Badge { .. } => 24
+        .ListView { rows, .. } => {
+            let shown = if (rows.len() > 6) { 6 } else { rows.len() }
+            let base: i64 = 24
+            base + shown.to_i64() * 18
+        }
+        .Stage { height, .. } => {
+            let h = height.to_i64()
+            if (h < 24) { 24 } else { h }
+        }
+    }
+}
+
+pub fn UiState.layout(mut u: UiState) {
+    u.rects.clear()
+    let pad: i64 = 16
+    let gap: i64 = 8
+    let avail_w = u.width.to_i64() - pad * 2
+    let content_w = if (avail_w < 80) { 80 } else { avail_w }
+    let y = 44
+    for i in 0..u.widgets.len() {
+        let h = widget_height(u.widgets[i])
+        let w = match u.widgets[i] {
+            .Stage { width, .. } => {
+                let sw = width.to_i64()
+                if (sw > content_w) { content_w } else if (sw < 24) { 24 } else { sw }
+            }
+            .Badge { text, .. } => {
+                let bw = text.len().to_i64() * 8 + 20
+                if (bw > content_w) { content_w } else { bw }
+            }
+            _ => content_w
+        }
+        u.rects.push(Rect { x: pad, y: y, w: w, h: h })
+        y += h + gap
+    }
+}
+
+priv fn parse_color_or(s: str, fallback: Color) -> Color {
+    if Color.from_hex(s) is .Some(c) { c } else { fallback }
+}
+
+priv fn tone_color(theme: UiTheme, tone: str) -> Color {
+    if (tone == "ok" || tone == "success") {
+        theme.ok
+    } else if (tone == "warn" || tone == "warning") {
+        theme.warn
+    } else if (tone == "danger" || tone == "error" || tone == "rage") {
+        theme.danger
+    } else if (tone == "accent") {
+        theme.accent
+    } else {
+        theme.surface_alt
+    }
+}
+
+pub fn UiState.render(u: UiState, mut fb: Framebuffer) {
+    let theme = if (u.dark) { UiTheme.dark() } else { UiTheme.light() }
+    fb.clear(theme.bg)
+
+    // Title bar
+    let bar = Rect { x: 0, y: 0, w: fb.w.to_i64(), h: 32 }
+    fb.fill_rect(bar, theme.surface)
+    fb.fill_rect(Rect { x: 0, y: 31, w: fb.w.to_i64(), h: 1 }, theme.border)
+    fb.fill_circle(16, 16, 5, theme.accent)
+    fb.draw_text(28, 12, u.title, theme.text, 1)
+
+    let count = if (u.widgets.len() < u.rects.len()) { u.widgets.len() } else { u.rects.len() }
+    for i in 0..count {
+        let r = u.rects[i]
+        let hovered = if u.hovered_idx is .Some(hi) { hi == i } else { false }
+        let pressed = if u.pressed_idx is .Some(pi) { pi == i } else { false }
+        let focused = if u.focused_idx is .Some(fi) { fi == i } else { false }
+        match u.widgets[i] {
+            .Title { text, .. } => {
+                fb.draw_text(r.x, r.y + 6, text, theme.text, 2)
+            }
+            .Text { text, .. } => {
+                fb.draw_text(r.x, r.y + 6, text, theme.text, 1)
+            }
+            .Button { label, .. } => {
+                let bg = if (pressed) {
+                    theme.surface_alt
+                } else if (hovered) {
+                    theme.accent
+                } else {
+                    theme.surface_alt
+                }
+                let fg = if (hovered && !pressed) { theme.accent_text } else { theme.text }
+                fb.fill_round_rect(r, 4, bg)
+                fb.stroke_rect(r, if (hovered) { theme.accent } else { theme.border })
+                fb.draw_text(r.x + 12, r.y + 12, label, fg, 1)
+            }
+            .Input { label, value, .. } => {
+                fb.draw_text(r.x, r.y + 2, label, theme.muted, 1)
+                let box_r = Rect { x: r.x, y: r.y + 14, w: r.w, h: 28 }
+                fb.fill_round_rect(box_r, 3, theme.surface)
+                fb.stroke_rect(box_r, if (focused) { theme.accent } else { theme.border })
+                let shown = if (focused) { "$value|" } else { value.clone() }
+                fb.draw_text(box_r.x + 8, box_r.y + 10, shown, theme.text, 1)
+            }
+            .Toggle { label, checked, .. } => {
+                let sw = Rect { x: r.x, y: r.y + 4, w: 36, h: 18 }
+                let bg = if (checked) { theme.accent } else { theme.surface_alt }
+                fb.fill_round_rect(sw, 9, bg)
+                fb.stroke_rect(sw, theme.border)
+                let kx = if (checked) { sw.x + 26 } else { sw.x + 9 }
+                fb.fill_circle(kx, sw.y + 9, 6, theme.text)
+                fb.draw_text(r.x + 46, r.y + 9, label, theme.text, 1)
+            }
+            .Slider { label, value, min, max, .. } => {
+                fb.draw_text(r.x, r.y + 2, "$label: $value", theme.muted, 1)
+                let track = Rect { x: r.x, y: r.y + 22, w: r.w, h: 6 }
+                fb.fill_round_rect(track, 3, theme.surface_alt)
+                let span = if (max > min) { max - min } else { 1 }
+                let clamped = clamp_i64(value, min, max)
+                let fill_w = ((clamped - min) * r.w) / span
+                if (fill_w > 0) {
+                    fb.fill_round_rect(Rect { x: track.x, y: track.y, w: fill_w, h: 6 }, 3, theme.accent)
+                }
+                fb.fill_circle(track.x + fill_w, track.y + 3, 7, theme.text)
+            }
+            .Progress { value, max, .. } => {
+                let bar_r = Rect { x: r.x, y: r.y + 4, w: r.w, h: 14 }
+                fb.fill_round_rect(bar_r, 3, theme.surface_alt)
+                fb.stroke_rect(bar_r, theme.border)
+                let denom = if (max > 0) { max } else { 1 }
+                let clamped = clamp_i64(value, 0, denom)
+                let fill_w = (clamped * bar_r.w) / denom
+                if (fill_w > 0) {
+                    fb.fill_round_rect(Rect { x: bar_r.x, y: bar_r.y, w: fill_w, h: bar_r.h }, 3, theme.ok)
+                }
+            }
+            .Badge { text, tone, .. } => {
+                let bg = tone_color(theme, tone)
+                let fg = if (tone == "accent" || tone == "warn" || tone == "ok") {
+                    Color.rgb(0x18, 0x17, 0x15)
+                } else {
+                    theme.text
+                }
+                fb.fill_round_rect(r, 4, bg)
+                fb.draw_text(r.x + 10, r.y + 8, text, fg, 1)
+            }
+            .ListView { rows, total_len, .. } => {
+                fb.fill_round_rect(r, 3, theme.surface)
+                fb.stroke_rect(r, theme.border)
+                fb.draw_text(r.x + 8, r.y + 6, "Layers ($total_len)", theme.muted, 1)
+                let shown = if (rows.len() > 6) { 6 } else { rows.len() }
+                for j in 0..shown {
+                    let row = rows[j]
+                    let ry = r.y + 24 + j.to_i64() * 18
+                    fb.draw_text(r.x + 8, ry, "[${row.index}] ${row.text}", theme.text, 1)
+                }
+            }
+            .Stage { shapes, .. } => {
+                fb.fill_rect(r, theme.surface)
+                fb.stroke_rect(r, theme.border)
+                for s_idx in 0..shapes.len() {
+                    match shapes[s_idx] {
+                        .Rect { x, y, w, h, color } => {
+                            let c = parse_color_or(color, theme.accent)
+                            fb.fill_rect(Rect { x: r.x + x, y: r.y + y, w: w, h: h }, c)
+                        }
+                        .Circle { cx, cy, r: cr, color } => {
+                            let c = parse_color_or(color, theme.accent)
+                            fb.fill_circle(r.x + cx, r.y + cy, cr, c)
+                        }
+                        .Line { x1, y1, x2, y2, color } => {
+                            let c = parse_color_or(color, theme.text)
+                            fb.draw_line(r.x + x1, r.y + y1, r.x + x2, r.y + y2, c)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn hit_test(u: UiState, x: i64, y: i64) -> Option<u64> {
+    let count = if (u.widgets.len() < u.rects.len()) { u.widgets.len() } else { u.rects.len() }
+    for i in 0..count {
+        if Rect.contains(u.rects[i], x, y) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn UiState.handle_pointer_move(mut u: UiState, x: i64, y: i64) {
+    u.hovered_idx = hit_test(u, x, y)
+}
+
+pub fn UiState.handle_pointer_button(mut u: UiState, x: i64, y: i64, pressed: bool) -> Option<UiEvent> {
+    let hit = hit_test(u, x, y)
+    if (pressed) {
+        u.pressed_idx = hit
+        if hit is .Some(idx) {
+            if u.widgets[idx] is .Input { .. } {
+                u.focused_idx = .Some(idx)
+            } else {
+                u.focused_idx = .None
+            }
+        } else {
+            u.focused_idx = .None
+        }
+        return .None
+    }
+    let was_pressed = u.pressed_idx
+    u.pressed_idx = .None
+    let .Some(idx) = hit else { return .None }
+    if was_pressed is .Some(pidx) {
+        if (pidx != idx) {
+            return .None
+        }
+    } else {
+        return .None
+    }
+    let w = u.widgets[idx].clone()
+    match w {
+        .Button { handler, .. } => {
+            .Some(UiEvent { handler: handler.clone(), arg: .None })
+        }
+        .Toggle { id, label, checked, handler } => {
+            let next_c = !checked
+            let next_handler = handler.clone()
+            u.widgets[idx] = .Toggle {
+                id: id.clone(),
+                label: label.clone(),
+                checked: next_c,
+                handler: next_handler.clone(),
+            }
+            .Some(UiEvent { handler: next_handler, arg: .Bool(next_c) })
+        }
+        .Slider { id, label, min, max, handler, .. } => {
+            let r = u.rects[idx]
+            let span = if (max > min) { max - min } else { 1 }
+            let rw = if (r.w > 0) { r.w } else { 1 }
+            let rel = clamp_i64(x - r.x, 0, rw)
+            let next_v = clamp_i64(min + (rel * span) / rw, min, max)
+            let next_handler = handler.clone()
+            u.widgets[idx] = .Slider {
+                id: id.clone(),
+                label: label.clone(),
+                value: next_v,
+                min: min,
+                max: max,
+                handler: next_handler.clone(),
+            }
+            .Some(UiEvent { handler: next_handler, arg: .Int(next_v) })
+        }
+        _ => .None
+    }
+}
+
+pub fn UiState.handle_text_char(mut u: UiState, ch: u8) -> Option<UiEvent> {
+    let .Some(idx) = u.focused_idx else { return .None }
+    if (idx >= u.widgets.len()) {
+        return .None
+    }
+    let w = u.widgets[idx].clone()
+    let .Input { id, label, value, handler } = w else { return .None }
+    if (ch == 8 || ch == 127) {
+        let len = value.len()
+        if (len == 0) {
+            return .None
+        }
+        let next = value[0..len - 1].clone()
+        let next_handler = handler.clone()
+        u.widgets[idx] = .Input {
+            id: id.clone(),
+            label: label.clone(),
+            value: next.clone(),
+            handler: next_handler.clone(),
+        }
+        return .Some(UiEvent { handler: next_handler, arg: .Str(next) })
+    }
+    if (ch >= 32 && ch <= 126) {
+        let b = std.bytes.Bytes.new()
+        b.push_str(value)
+        b.push_byte(ch)
+        let next = b.to_str() catch { std.Malformed { .. } => return .None }
+        let next_handler = handler.clone()
+        u.widgets[idx] = .Input {
+            id: id.clone(),
+            label: label.clone(),
+            value: next.clone(),
+            handler: next_handler.clone(),
+        }
+        return .Some(UiEvent { handler: next_handler, arg: .Str(next) })
+    }
+    .None
+}
+
+pub fn UiState.apply_named_event(
+    mut u: UiState,
+    kind: str,
+    id: str,
+    str_val: str,
+    int_val: i64,
+) -> Option<UiEvent> {
+    let .Some(idx) = find_widget_idx(u, id) else { return .None }
+    let w = u.widgets[idx].clone()
+    match w {
+        .Button { handler, .. } => {
+            if (kind == "click") {
+                .Some(UiEvent { handler: handler.clone(), arg: .None })
+            } else {
+                .None
+            }
+        }
+        .Input { id: wid, label, handler, .. } => {
+            if (kind == "input") {
+                let next = str_val.clone()
+                let next_handler = handler.clone()
+                u.widgets[idx] = .Input {
+                    id: wid.clone(),
+                    label: label.clone(),
+                    value: next.clone(),
+                    handler: next_handler.clone(),
+                }
+                .Some(UiEvent { handler: next_handler, arg: .Str(next) })
+            } else {
+                .None
+            }
+        }
+        .Toggle { id: wid, label, checked, handler } => {
+            if (kind == "toggle") {
+                let next_c = !checked
+                let next_handler = handler.clone()
+                u.widgets[idx] = .Toggle {
+                    id: wid.clone(),
+                    label: label.clone(),
+                    checked: next_c,
+                    handler: next_handler.clone(),
+                }
+                .Some(UiEvent { handler: next_handler, arg: .Bool(next_c) })
+            } else {
+                .None
+            }
+        }
+        .Slider { id: wid, label, min, max, handler, .. } => {
+            if (kind == "slider") {
+                let next_v = clamp_i64(int_val, min, max)
+                let next_handler = handler.clone()
+                u.widgets[idx] = .Slider {
+                    id: wid.clone(),
+                    label: label.clone(),
+                    value: next_v,
+                    min: min,
+                    max: max,
+                    handler: next_handler.clone(),
+                }
+                .Some(UiEvent { handler: next_handler, arg: .Int(next_v) })
+            } else {
+                .None
+            }
+        }
+        _ => .None
+    }
+}
+
+priv fn push_escaped_str(mut out: std.bytes.Bytes, s: str) {
+    out.push_byte('"')
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b == '"') {
+            out.push_str("\\\"")
+        } else if (b == '\\') {
+            out.push_str("\\\\")
+        } else if (b == '\n') {
+            out.push_str("\\n")
+        } else if (b == '\r') {
+            out.push_str("\\r")
+        } else if (b == '\t') {
+            out.push_str("\\t")
+        } else if (b < 0x20) {
+            out.push_str("\\u00")
+            let hex = "0123456789abcdef"
+            out.push_byte(hex.byte((b >> 4).to_u64()))
+            out.push_byte(hex.byte((b & 0x0F).to_u64()))
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.push_byte('"')
+}
+
+pub fn UiState.to_json(u: UiState) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"title\":")
+    push_escaped_str(mut out, u.title)
+    out.push_str(",\"width\":")
+    out.push_u64(u.width)
+    out.push_str(",\"height\":")
+    out.push_u64(u.height)
+    out.push_str(",\"dark\":")
+    out.push_str(if (u.dark) { "true" } else { "false" })
+    out.push_str(",\"open\":")
+    out.push_str(if (u.open) { "true" } else { "false" })
+    out.push_str(",\"widgets\":[")
+    for i in 0..u.widgets.len() {
+        if (i > 0) {
+            out.push_byte(',')
+        }
+        match u.widgets[i] {
+            .Title { id, text } => {
+                out.push_str("{\"type\":\"title\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"text\":")
+                push_escaped_str(mut out, text)
+                out.push_byte('}')
+            }
+            .Text { id, text } => {
+                out.push_str("{\"type\":\"text\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"text\":")
+                push_escaped_str(mut out, text)
+                out.push_byte('}')
+            }
+            .Button { id, label, handler } => {
+                out.push_str("{\"type\":\"button\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"label\":")
+                push_escaped_str(mut out, label)
+                out.push_str(",\"handler\":")
+                push_escaped_str(mut out, handler)
+                out.push_byte('}')
+            }
+            .Input { id, label, value, handler } => {
+                out.push_str("{\"type\":\"input\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"label\":")
+                push_escaped_str(mut out, label)
+                out.push_str(",\"value\":")
+                push_escaped_str(mut out, value)
+                out.push_str(",\"handler\":")
+                push_escaped_str(mut out, handler)
+                out.push_byte('}')
+            }
+            .Toggle { id, label, checked, handler } => {
+                out.push_str("{\"type\":\"toggle\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"label\":")
+                push_escaped_str(mut out, label)
+                out.push_str(",\"checked\":")
+                out.push_str(if (checked) { "true" } else { "false" })
+                out.push_str(",\"handler\":")
+                push_escaped_str(mut out, handler)
+                out.push_byte('}')
+            }
+            .Slider { id, label, value, min, max, handler } => {
+                out.push_str("{\"type\":\"slider\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"label\":")
+                push_escaped_str(mut out, label)
+                out.push_str(",\"value\":")
+                out.push_i64(value)
+                out.push_str(",\"min\":")
+                out.push_i64(min)
+                out.push_str(",\"max\":")
+                out.push_i64(max)
+                out.push_str(",\"handler\":")
+                push_escaped_str(mut out, handler)
+                out.push_byte('}')
+            }
+            .Progress { id, value, max } => {
+                out.push_str("{\"type\":\"progress\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"value\":")
+                out.push_i64(value)
+                out.push_str(",\"max\":")
+                out.push_i64(max)
+                out.push_byte('}')
+            }
+            .Badge { id, text, tone } => {
+                out.push_str("{\"type\":\"badge\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"text\":")
+                push_escaped_str(mut out, text)
+                out.push_str(",\"tone\":")
+                push_escaped_str(mut out, tone)
+                out.push_byte('}')
+            }
+            .ListView { id, rows, total_len } => {
+                out.push_str("{\"type\":\"list\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"total_len\":")
+                out.push_u64(total_len)
+                out.push_str(",\"rows\":[")
+                for j in 0..rows.len() {
+                    if (j > 0) {
+                        out.push_byte(',')
+                    }
+                    out.push_str("{\"index\":")
+                    out.push_u64(rows[j].index)
+                    out.push_str(",\"text\":")
+                    push_escaped_str(mut out, rows[j].text)
+                    out.push_byte('}')
+                }
+                out.push_str("]}")
+            }
+            .Stage { id, width, height, shapes } => {
+                out.push_str("{\"type\":\"stage\",\"id\":")
+                push_escaped_str(mut out, id)
+                out.push_str(",\"width\":")
+                out.push_u64(width)
+                out.push_str(",\"height\":")
+                out.push_u64(height)
+                out.push_str(",\"shapes\":[")
+                for j in 0..shapes.len() {
+                    if (j > 0) {
+                        out.push_byte(',')
+                    }
+                    match shapes[j] {
+                        .Rect { x, y, w, h, color } => {
+                            out.push_str("{\"kind\":\"rect\",\"x\":")
+                            out.push_i64(x)
+                            out.push_str(",\"y\":")
+                            out.push_i64(y)
+                            out.push_str(",\"w\":")
+                            out.push_i64(w)
+                            out.push_str(",\"h\":")
+                            out.push_i64(h)
+                            out.push_str(",\"color\":")
+                            push_escaped_str(mut out, color)
+                            out.push_byte('}')
+                        }
+                        .Circle { cx, cy, r, color } => {
+                            out.push_str("{\"kind\":\"circle\",\"cx\":")
+                            out.push_i64(cx)
+                            out.push_str(",\"cy\":")
+                            out.push_i64(cy)
+                            out.push_str(",\"r\":")
+                            out.push_i64(r)
+                            out.push_str(",\"color\":")
+                            push_escaped_str(mut out, color)
+                            out.push_byte('}')
+                        }
+                        .Line { x1, y1, x2, y2, color } => {
+                            out.push_str("{\"kind\":\"line\",\"x1\":")
+                            out.push_i64(x1)
+                            out.push_str(",\"y1\":")
+                            out.push_i64(y1)
+                            out.push_str(",\"x2\":")
+                            out.push_i64(x2)
+                            out.push_str(",\"y2\":")
+                            out.push_i64(y2)
+                            out.push_str(",\"color\":")
+                            push_escaped_str(mut out, color)
+                            out.push_byte('}')
+                        }
+                    }
+                }
+                out.push_str("]}")
+            }
+        }
+    }
+    out.push_str("]}")
+    out.to_str() catch { std.Malformed { .. } => "{}" }
+}

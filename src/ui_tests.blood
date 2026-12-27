@@ -1,0 +1,98 @@
+namespace jvstus
+
+test "color_from_hex_and_rgba" {
+    let c1 = Color.from_hex("#D97757")
+    assert(c1 == .Some(Color.rgb(0xD9, 0x77, 0x57)))
+    let c2 = Color.from_hex("181715")
+    assert(c2 == .Some(Color.rgb(0x18, 0x17, 0x15)))
+    assert(Color.from_hex("#12345") == .None)
+    assert(Color.from_hex("ZZZZZZ") == .None)
+    let r = Rect { x: 10, y: 20, w: 30, h: 40 }
+    assert(Rect.contains(r, 10, 20))
+    assert(Rect.contains(r, 39, 59))
+    assert(!Rect.contains(r, 40, 20))
+    assert(!Rect.contains(r, 10, 60))
+}
+
+test "framebuffer_primitives_and_german_text" {
+    let bg = Color.rgb(0x18, 0x17, 0x15)
+    let accent = Color.rgb(0xD9, 0x77, 0x57)
+    let fb = Framebuffer.new(120, 80, bg)
+    fb.fill_rect(Rect { x: 4, y: 4, w: 20, h: 10 }, accent)
+    assert(fb.pixels[4 * 120 + 4] == accent.argb)
+    assert(fb.pixels[0] == bg.argb)
+    fb.stroke_rect(Rect { x: 30, y: 4, w: 10, h: 10 }, accent)
+    assert(fb.pixels[4 * 120 + 30] == accent.argb)
+    fb.fill_circle(80, 40, 10, accent)
+    assert(fb.pixels[40 * 120 + 80] == accent.argb)
+    fb.draw_line(0, 79, 50, 79, accent)
+    assert(fb.pixels[79 * 120 + 25] == accent.argb)
+    fb.fill_round_rect(Rect { x: 4, y: 24, w: 40, h: 20 }, 6, accent)
+    assert(fb.pixels[34 * 120 + 24] == accent.argb)
+    fb.stroke_circle(100, 40, 8, accent)
+    fb.draw_text(4, 52, "ÄÖÜäöüß OK", Color.rgb(0xEA, 0xE6, 0xDD), 1)
+    let non_bg: u64 = 0
+    for i in 0..fb.pixels.len() {
+        if (fb.pixels[i] != bg.argb) {
+            non_bg += 1
+        }
+    }
+    assert(non_bg > 100)
+}
+
+test "ui_state_upsert_set_events_and_render" {
+    let u = UiState.new()
+    u.configure_window("Demo", 100, 50, true)
+    assert(u.width == 240)
+    assert(u.height == 180)
+    u.configure_window("Demo", 640, 480, true)
+
+    u.upsert_widget(.Title { id: "t1", text: "Hello" })
+    u.upsert_widget(.Button { id: "b1", label: "Click", handler: "on_click" })
+    u.upsert_widget(.Input { id: "in1", label: "Name", value: "Al", handler: "on_name" })
+    u.upsert_widget(.Toggle { id: "tg1", label: "Dark", checked: true, handler: "on_toggle" })
+    u.upsert_widget(.Slider { id: "sl1", label: "Vol", value: 25, min: 0, max: 100, handler: "on_vol" })
+    u.upsert_widget(.Progress { id: "pr1", value: 40, max: 100 })
+    u.upsert_widget(.Badge { id: "bd1", text: "ready", tone: "ok" })
+    u.upsert_widget(.ListView { id: "lv1", rows: [LayerRow { index: 23, text: "Diamant" }], total_len: 23 })
+    u.upsert_widget(.Stage { id: "st1", width: 200, height: 100, shapes: [] })
+
+    assert(u.stage_push("st1", .Rect { x: 10, y: 10, w: 30, h: 20, color: "#D97757" }))
+    assert(u.stage_push("st1", .Circle { cx: 80, cy: 50, r: 15, color: "#6CA97F" }))
+    assert(u.stage_push("st1", .Line { x1: 0, y1: 0, x2: 100, y2: 50, color: "#EAE6DD" }))
+
+    u.layout()
+    let fb = Framebuffer.new(u.width, u.height, UiTheme.dark().bg)
+    u.render(mut fb)
+
+    // Replace existing widget by id
+    u.upsert_widget(.Title { id: "t1", text: "Updated" })
+    assert(u.get_str_value("t1") == .Some(.Str("Updated")))
+    assert(u.set_text_or_value("t1", "Final", .None, .None, .None, 0))
+    assert(u.get_str_value("t1") == .Some(.Str("Final")))
+
+    // Click button via pointer
+    let br = u.rects[1]
+    u.handle_pointer_move(br.x + 5, br.y + 5)
+    assert(u.handle_pointer_button(br.x + 5, br.y + 5, true) == .None)
+    let ev = u.handle_pointer_button(br.x + 5, br.y + 5, false)
+    assert(ev == .Some(UiEvent { handler: "on_click", arg: .None }))
+
+    // Focus input and type + backspace
+    let ir = u.rects[2]
+    let _ = u.handle_pointer_button(ir.x + 5, ir.y + 5, true)
+    assert(u.handle_text_char('x') == .Some(UiEvent { handler: "on_name", arg: .Str("Alx") }))
+    assert(u.handle_text_char(8) == .Some(UiEvent { handler: "on_name", arg: .Str("Al") }))
+
+    // Named events
+    assert(u.apply_named_event("click", "b1", "", 0) == .Some(UiEvent { handler: "on_click", arg: .None }))
+    assert(u.apply_named_event("toggle", "tg1", "", 0) == .Some(UiEvent { handler: "on_toggle", arg: .Bool(false) }))
+    assert(u.apply_named_event("slider", "sl1", "", 80) == .Some(UiEvent { handler: "on_vol", arg: .Int(80) }))
+    assert(u.apply_named_event("input", "in1", "Bob", 0) == .Some(UiEvent { handler: "on_name", arg: .Str("Bob") }))
+
+    let json = u.to_json()
+    assert(json.contains("\"title\":\"Demo\""))
+    assert(json.contains("\"type\":\"stage\""))
+    assert(json.contains("\"Diamant\""))
+    assert(u.stage_clear("st1"))
+}
