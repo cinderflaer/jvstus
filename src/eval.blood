@@ -1,12 +1,15 @@
 namespace jvstus
 
 priv const MAX_CALL_DEPTH: u64 = 256
+priv const MAX_LIST_INDEX: i64 = 100000
+priv const DEFAULT_RNG_SEED: u64 = 0x9E3779B97F4A7C15
 
 @derive(Eq)
 pub enum Value {
     Str(str)
     Int(i64)
     Bool(bool)
+    List(Vec<Value>)
 }
 
 pub fn Value.display(v: Value) -> str {
@@ -14,6 +17,14 @@ pub fn Value.display(v: Value) -> str {
         .Str(s) => s.clone()
         .Int(n) => "$n"
         .Bool(b) => if (b) { "true" } else { "false" }
+        .List(items) => {
+            let parts: Vec<str> = []
+            for item in items {
+                parts.push(item.display())
+            }
+            let inner = std.text.join(parts, ", ")
+            "[$inner]"
+        }
     }
 }
 
@@ -22,6 +33,7 @@ pub fn Value.type_tag(v: Value) -> TypeTag {
         .Str(_) => .Str
         .Int(_) => .Int
         .Bool(_) => .Bool
+        .List(_) => .List
     }
 }
 
@@ -52,6 +64,7 @@ pub struct Env {
     pub returned: bool
     pub return_value: Option<Value>
     pub call_depth: u64
+    pub rng_state: u64
 }
 
 pub fn Env.new() -> Env {
@@ -63,6 +76,21 @@ pub fn Env.new() -> Env {
         returned: false,
         return_value: .None,
         call_depth: 0,
+        rng_state: DEFAULT_RNG_SEED,
+    }
+}
+
+pub fn Env.with_seed(seed: u64) -> Env {
+    let s = if (seed == 0) { DEFAULT_RNG_SEED } else { seed }
+    Env {
+        vars: Map.new(),
+        funcs: Map.new(),
+        inputs: [],
+        input_pos: 0,
+        returned: false,
+        return_value: .None,
+        call_depth: 0,
+        rng_state: s,
     }
 }
 
@@ -75,6 +103,7 @@ pub fn Env.with_inputs(lines: Vec<str>) -> Env {
         returned: false,
         return_value: .None,
         call_depth: 0,
+        rng_state: DEFAULT_RNG_SEED,
     }
 }
 
@@ -83,6 +112,175 @@ priv fn clone_value(v: Value) -> Value {
         .Str(s) => .Str(s.clone())
         .Int(n) => .Int(n)
         .Bool(b) => .Bool(b)
+        .List(items) => {
+            let out: Vec<Value> = []
+            for item in items {
+                out.push(clone_value(item))
+            }
+            .List(out)
+        }
+    }
+}
+
+@overflow(wrap)
+priv fn next_rand_u64(mut env: Env) -> u64 {
+    let x = if (env.rng_state == 0) { DEFAULT_RNG_SEED } else { env.rng_state }
+    x ^= x << 13
+    x ^= x >> 7
+    x ^= x << 17
+    env.rng_state = x
+    x
+}
+
+@overflow(wrap)
+priv fn pick_random(mut env: Env, a: i64, b: i64) -> i64 {
+    let lo = if (a <= b) { a } else { b }
+    let hi = if (a <= b) { b } else { a }
+    let span: u64 = hi.to_u64() - lo.to_u64()
+    let r = next_rand_u64(mut env)
+    if (span == std.u64.MAX) {
+        r.to_i64()
+    } else {
+        let offset = r % (span + 1)
+        (lo.to_u64() + offset).to_i64()
+    }
+}
+
+priv fn str_char_count(s: str) -> u64 {
+    let count: u64 = 0
+    let pos: u64 = 0
+    let n = s.len()
+    loop {
+        if (pos >= n) {
+            break
+        }
+        let d = std.text.decode_char(s, pos)
+        pos += d.len
+        count += 1
+    }
+    count
+}
+
+priv fn str_char_at_1based(s: str, idx: u64) -> str {
+    let cur: u64 = 1
+    let pos: u64 = 0
+    let n = s.len()
+    loop {
+        if (pos >= n) {
+            return ""
+        }
+        let d = std.text.decode_char(s, pos)
+        if (cur == idx) {
+            return s[pos..(pos + d.len)].clone()
+        }
+        pos += d.len
+        cur += 1
+    }
+}
+
+priv fn eval_index(base: Value, index: Value, line: u64) -> Value fails { RuntimeError } {
+    let idx: i64 = match (index) {
+        .Int(n) => n
+        .Str(_) => fail RuntimeError { line: line, message: "index must be int, got str" }
+        .Bool(_) => fail RuntimeError { line: line, message: "index must be int, got bool" }
+        .List(_) => fail RuntimeError { line: line, message: "index must be int, got list" }
+    }
+    if (idx < 1) {
+        fail RuntimeError { line: line, message: "list index must be >= 1 (got $idx)" }
+    }
+    let pos = idx.to_u64()
+    match (base) {
+        .List(items) => {
+            if (pos <= items.len()) {
+                clone_value(items[pos - 1])
+            } else {
+                .Str("")
+            }
+        }
+        .Str(s) => .Str(str_char_at_1based(s, pos))
+        .Int(_) => fail RuntimeError { line: line, message: "cannot index int" }
+        .Bool(_) => fail RuntimeError { line: line, message: "cannot index bool" }
+    }
+}
+
+priv fn set_list_path(mut items: Vec<Value>, indices: Vec<i64>, dim: u64, move val: Value, name: str, line: u64) -> bool fails { RuntimeError } {
+    let idx = indices[dim].to_u64()
+    while (items.len() < idx) {
+        items.push(.Str(""))
+    }
+    let slot = idx - 1
+    if (dim + 1 == indices.len()) {
+        items[slot] = val
+        return true
+    }
+    let cur = std.mem.replace(mut items[slot], .Str(""))
+    let next_list: Vec<Value> = match (cur) {
+        .List(sub) => sub
+        .Str(s) => {
+            if (s.len() == 0) {
+                []
+            } else {
+                items[slot] = .Str(s)
+                fail RuntimeError {
+                    line: line
+                    message: "cannot index non-list element in '$name' (got str)"
+                }
+            }
+        }
+        .Int(n) => {
+            items[slot] = .Int(n)
+            fail RuntimeError {
+                line: line
+                message: "cannot index non-list element in '$name' (got int)"
+            }
+        }
+        .Bool(b) => {
+            items[slot] = .Bool(b)
+            fail RuntimeError {
+                line: line
+                message: "cannot index non-list element in '$name' (got bool)"
+            }
+        }
+    }
+    let res = try {
+        let _ = set_list_path(mut next_list, indices, dim + 1, move val, name, line)?
+    }
+    items[slot] = .List(next_list)
+    res?
+    true
+}
+
+priv fn apply_eli_index(mut env: Env, name: str, indices: Vec<i64>, typ: Option<TypeTag>, move val: Value, line: u64) fails { RuntimeError } {
+    check_type_match(val, typ, name, line)?
+    if !env.vars.contains(name) {
+        fail RuntimeError {
+            line: line
+            message: "undefined variable '$name' (hint: create a list first with 'eli $name: list, []')"
+        }
+    }
+    let .Some(root) = env.vars.remove(name) else {
+        fail RuntimeError { line: line, message: "undefined variable '$name'" }
+    }
+    match (root) {
+        .List(items) => {
+            let res = try {
+                let _ = set_list_path(mut items, indices, 0, move val, name, line)?
+            }
+            env.vars.insert(name.clone(), .List(items))
+            res?
+        }
+        .Str(s) => {
+            env.vars.insert(name.clone(), .Str(s))
+            fail RuntimeError { line: line, message: "variable '$name' is str, expected list" }
+        }
+        .Int(n) => {
+            env.vars.insert(name.clone(), .Int(n))
+            fail RuntimeError { line: line, message: "variable '$name' is int, expected list" }
+        }
+        .Bool(b) => {
+            env.vars.insert(name.clone(), .Bool(b))
+            fail RuntimeError { line: line, message: "variable '$name' is bool, expected list" }
+        }
     }
 }
 
@@ -139,6 +337,7 @@ priv fn apply_mas(lv: Value, rv: Value, line: u64) -> Value fails { RuntimeError
                 .Int(b) => .Int(checked_add_i64(a, b, line)?)
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot add int and str" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot add int and bool" }
+                .List(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot add int and list" }
             }
         }
         .Str(a) => {
@@ -150,7 +349,25 @@ priv fn apply_mas(lv: Value, rv: Value, line: u64) -> Value fails { RuntimeError
                 }
                 .Int(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot concat str and int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot concat str and bool" }
+                .List(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot concat str and list" }
             }
+        }
+        .List(items) => {
+            let out: Vec<Value> = []
+            for item in items {
+                out.push(clone_value(item))
+            }
+            match (rv) {
+                .List(rhs_items) => {
+                    for item in rhs_items {
+                        out.push(clone_value(item))
+                    }
+                }
+                .Str(s) => out.push(.Str(s.clone()))
+                .Int(n) => out.push(.Int(n))
+                .Bool(b) => out.push(.Bool(b))
+            }
+            .List(out)
         }
         .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in mas: bool is not supported" }
     }
@@ -163,10 +380,12 @@ priv fn apply_prod(lv: Value, rv: Value, line: u64) -> Value fails { RuntimeErro
                 .Int(b) => .Int(checked_mul_i64(a, b, line)?)
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got str" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got bool" }
+                .List(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got list" }
             }
         }
         .Str(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got str" }
         .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got bool" }
+        .List(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got list" }
     }
 }
 
@@ -190,9 +409,11 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
                     .Int(b) => a < b
                     .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison" }
                     .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison" }
+                    .List(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison" }
                 }
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison: expected int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison: expected int" }
+                .List(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison: expected int" }
             }
         }
         .Le => {
@@ -201,9 +422,11 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
                     .Int(b) => a <= b
                     .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison" }
                     .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison" }
+                    .List(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison" }
                 }
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison: expected int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison: expected int" }
+                .List(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison: expected int" }
             }
         }
         .Gt => {
@@ -212,9 +435,11 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
                     .Int(b) => a > b
                     .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison" }
                     .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison" }
+                    .List(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison" }
                 }
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison: expected int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison: expected int" }
+                .List(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison: expected int" }
             }
         }
         .Ge => {
@@ -223,12 +448,174 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
                     .Int(b) => a >= b
                     .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison" }
                     .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison" }
+                    .List(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison" }
                 }
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison: expected int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison: expected int" }
+                .List(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison: expected int" }
             }
         }
     }
+}
+
+priv fn is_builtin_fn(name: str) -> bool {
+    name == "len" || name == "has" || name == "find" || name == "insert" || name == "remove" || name == "pick" || name == "int" || name == "str"
+}
+
+priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
+    if (args.len() != expected) {
+        let got = args.len()
+        fail RuntimeError {
+            line: line
+            message: "builtin '$name' expects $expected argument(s), got $got"
+        }
+    }
+}
+
+priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "len") {
+        expect_arity(name, args, 1, line)?
+        return match (args[0]) {
+            .List(items) => .Int(items.len().to_i64())
+            .Str(s) => .Int(str_char_count(s).to_i64())
+            .Int(_) => fail RuntimeError { line: line, message: "len() expects list or str, got int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "len() expects list or str, got bool" }
+        }
+    }
+    if (name == "has") {
+        expect_arity(name, args, 2, line)?
+        return match (args[0]) {
+            .List(items) => {
+                let needle = args[1]
+                let found = false
+                for item in items {
+                    if (item == needle) {
+                        found = true
+                        break
+                    }
+                }
+                .Bool(found)
+            }
+            .Str(_) => fail RuntimeError { line: line, message: "has() expects list as first argument, got str" }
+            .Int(_) => fail RuntimeError { line: line, message: "has() expects list as first argument, got int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "has() expects list as first argument, got bool" }
+        }
+    }
+    if (name == "find") {
+        expect_arity(name, args, 2, line)?
+        return match (args[0]) {
+            .List(items) => {
+                let needle = args[1]
+                let found_idx: i64 = 0
+                for i in 0..items.len() {
+                    if (items[i] == needle) {
+                        found_idx = (i + 1).to_i64()
+                        break
+                    }
+                }
+                .Int(found_idx)
+            }
+            .Str(_) => fail RuntimeError { line: line, message: "find() expects list as first argument, got str" }
+            .Int(_) => fail RuntimeError { line: line, message: "find() expects list as first argument, got int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "find() expects list as first argument, got bool" }
+        }
+    }
+    if (name == "insert") {
+        expect_arity(name, args, 3, line)?
+        let idx: i64 = match (args[1]) {
+            .Int(n) => n
+            .Str(_) => fail RuntimeError { line: line, message: "insert() index must be int, got str" }
+            .Bool(_) => fail RuntimeError { line: line, message: "insert() index must be int, got bool" }
+            .List(_) => fail RuntimeError { line: line, message: "insert() index must be int, got list" }
+        }
+        return match (args[0]) {
+            .List(items) => {
+                let max_pos = (items.len() + 1).to_i64()
+                if (idx < 1 || idx > max_pos) {
+                    fail RuntimeError { line: line, message: "insert() index $idx out of range (1..=$max_pos)" }
+                }
+                let at = (idx - 1).to_u64()
+                let out: Vec<Value> = []
+                for i in 0..items.len() {
+                    if (i == at) {
+                        out.push(clone_value(args[2]))
+                    }
+                    out.push(clone_value(items[i]))
+                }
+                if (at == items.len()) {
+                    out.push(clone_value(args[2]))
+                }
+                .List(out)
+            }
+            .Str(_) => fail RuntimeError { line: line, message: "insert() expects list as first argument, got str" }
+            .Int(_) => fail RuntimeError { line: line, message: "insert() expects list as first argument, got int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "insert() expects list as first argument, got bool" }
+        }
+    }
+    if (name == "remove") {
+        expect_arity(name, args, 2, line)?
+        let idx: i64 = match (args[1]) {
+            .Int(n) => n
+            .Str(_) => fail RuntimeError { line: line, message: "remove() index must be int, got str" }
+            .Bool(_) => fail RuntimeError { line: line, message: "remove() index must be int, got bool" }
+            .List(_) => fail RuntimeError { line: line, message: "remove() index must be int, got list" }
+        }
+        return match (args[0]) {
+            .List(items) => {
+                let max_pos = items.len().to_i64()
+                if (idx < 1 || idx > max_pos) {
+                    fail RuntimeError { line: line, message: "remove() index $idx out of range (1..=$max_pos)" }
+                }
+                let skip = (idx - 1).to_u64()
+                let out: Vec<Value> = []
+                for i in 0..items.len() {
+                    if (i != skip) {
+                        out.push(clone_value(items[i]))
+                    }
+                }
+                .List(out)
+            }
+            .Str(_) => fail RuntimeError { line: line, message: "remove() expects list as first argument, got str" }
+            .Int(_) => fail RuntimeError { line: line, message: "remove() expects list as first argument, got int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "remove() expects list as first argument, got bool" }
+        }
+    }
+    if (name == "pick") {
+        expect_arity(name, args, 2, line)?
+        let a: i64 = match (args[0]) {
+            .Int(n) => n
+            .Str(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got str" }
+            .Bool(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got bool" }
+            .List(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got list" }
+        }
+        let b: i64 = match (args[1]) {
+            .Int(n) => n
+            .Str(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got str" }
+            .Bool(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got bool" }
+            .List(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got list" }
+        }
+        return .Int(pick_random(mut env, a, b))
+    }
+    if (name == "int") {
+        expect_arity(name, args, 1, line)?
+        return match (args[0]) {
+            .Int(n) => .Int(n)
+            .Bool(b) => .Int(if (b) { 1 } else { 0 })
+            .Str(s) => {
+                let n = std.num.parse_i64(s.trim()) catch {
+                    Malformed { .. } => fail RuntimeError { line: line, message: "int() cannot parse '$s' as integer" }
+                    std.Overflow { .. } => fail RuntimeError { line: line, message: "int() overflow parsing '$s'" }
+                }
+                .Int(n)
+            }
+            .List(_) => fail RuntimeError { line: line, message: "int() cannot convert list to int" }
+        }
+    }
+    if (name == "str") {
+        expect_arity(name, args, 1, line)?
+        return .Str(args[0].display())
+    }
+    fail RuntimeError { line: line, message: "undefined function '$name'" }
 }
 
 priv fn next_buffered_input(mut env: Env) -> str {
@@ -263,13 +650,48 @@ priv fn lookup_func(env: Env, name: str, line: u64) -> FnDef fails { RuntimeErro
     }
 }
 
+priv fn eval_index_val(val: Value, line: u64) -> i64 fails { RuntimeError } {
+    let idx: i64 = match (val) {
+        .Int(n) => n
+        .Str(_) => fail RuntimeError { line: line, message: "index must be int, got str" }
+        .Bool(_) => fail RuntimeError { line: line, message: "index must be int, got bool" }
+        .List(_) => fail RuntimeError { line: line, message: "index must be int, got list" }
+    }
+    if (idx < 1) {
+        fail RuntimeError { line: line, message: "list index must be >= 1 (got $idx)" }
+    }
+    if (idx > MAX_LIST_INDEX) {
+        fail RuntimeError { line: line, message: "list index $idx exceeds auto-grow limit ($MAX_LIST_INDEX)" }
+    }
+    idx
+}
+
 priv fn eval_expr_pure(mut env: Env, expr: Expr, line: u64, mut out: Vec<str>) -> Value fails { RuntimeError } {
     match (expr) {
         .StrLit(s) => .Str(s.clone())
         .IntLit(n) => .Int(n)
         .BoolLit(b) => .Bool(b)
         .Var(name) => lookup_var(env, name, line)?
+        .ListLit(elems) => {
+            let items: Vec<Value> = []
+            for elem in elems {
+                items.push(eval_expr_pure(mut env, elem, line, mut out)?)
+            }
+            .List(items)
+        }
+        .Index { base, index } => {
+            let bv = eval_expr_pure(mut env, base.view(), line, mut out)?
+            let iv = eval_expr_pure(mut env, index.view(), line, mut out)?
+            eval_index(bv, iv, line)?
+        }
         .Call { name, args } => {
+            if (!env.funcs.contains(name) && is_builtin_fn(name)) {
+                let vals: Vec<Value> = []
+                for arg in args {
+                    vals.push(eval_expr_pure(mut env, arg, line, mut out)?)
+                }
+                return eval_builtin(mut env, name, vals, line)?
+            }
             let rv = invoke_func_pure(mut env, name, args, line, mut out)?
             if rv is .Some(val) {
                 val
@@ -335,6 +757,7 @@ priv fn eval_cond_pure(mut env: Env, cond: Cond, line: u64, kw: str, mut out: Ve
                 .Bool(b) => b
                 .Int(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got int" }
                 .Str(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got str" }
+                .List(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got list" }
             }
         }
         .Compare { left, op, right } => {
@@ -362,6 +785,15 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
             let val = eval_expr_pure(mut env, value, line, mut out)?
             check_type_match(val, typ, name, line)?
             env.vars.insert(name.clone(), val)
+        }
+        .EliIndex { name, indices, typ, value, line } => {
+            let idxs: Vec<i64> = []
+            for idx_expr in indices {
+                let iv = eval_expr_pure(mut env, idx_expr, line, mut out)?
+                idxs.push(eval_index_val(iv, line)?)
+            }
+            let val = eval_expr_pure(mut env, value, line, mut out)?
+            apply_eli_index(mut env, name, idxs, typ, move val, line)?
         }
         .Mas { target, left, right, line } => {
             let lv = eval_expr_pure(mut env, left, line, mut out)?
@@ -394,7 +826,31 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
             env.funcs.insert(name.clone(), FnDef { params: params.clone(), body: body.clone() })
         }
         .Call { name, args, line } => {
+            if (!env.funcs.contains(name) && is_builtin_fn(name)) {
+                let vals: Vec<Value> = []
+                for arg in args {
+                    vals.push(eval_expr_pure(mut env, arg, line, mut out)?)
+                }
+                let _ = eval_builtin(mut env, name, vals, line)?
+                return
+            }
             let _ = invoke_func_pure(mut env, name, args, line, mut out)?
+        }
+        .Bait { kind, args, line } => {
+            match (kind) {
+                .Rage => {
+                    if (args.len() == 0) {
+                        fail RuntimeError { line: line, message: "bait rage" }
+                    }
+                    let parts: Vec<str> = []
+                    for arg in args {
+                        let val = eval_expr_pure(mut env, arg, line, mut out)?
+                        parts.push(val.display())
+                    }
+                    let msg = std.text.join(parts, " ")
+                    fail RuntimeError { line: line, message: "bait rage: $msg" }
+                }
+            }
         }
         .Fall { cond, body, line } => {
             if eval_cond_pure(mut env, cond, line, "fall", mut out)? {
@@ -442,6 +898,9 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
                         }
                         .Str(_) => {
                             fail RuntimeError { line: line, message: "expected int or bool condition in veganos, got str" }
+                        }
+                        .List(_) => {
+                            fail RuntimeError { line: line, message: "expected int or bool condition in veganos, got list" }
                         }
                     }
                 }
@@ -577,7 +1036,26 @@ priv fn eval_expr_io(mut env: Env, expr: Expr, line: u64, mut pending: std.bytes
         .IntLit(n) => .Int(n)
         .BoolLit(b) => .Bool(b)
         .Var(name) => lookup_var(env, name, line)?
+        .ListLit(elems) => {
+            let items: Vec<Value> = []
+            for elem in elems {
+                items.push(eval_expr_io(mut env, elem, line, mut pending, live_stdin)?)
+            }
+            .List(items)
+        }
+        .Index { base, index } => {
+            let bv = eval_expr_io(mut env, base.view(), line, mut pending, live_stdin)?
+            let iv = eval_expr_io(mut env, index.view(), line, mut pending, live_stdin)?
+            eval_index(bv, iv, line)?
+        }
         .Call { name, args } => {
+            if (!env.funcs.contains(name) && is_builtin_fn(name)) {
+                let vals: Vec<Value> = []
+                for arg in args {
+                    vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
+                }
+                return eval_builtin(mut env, name, vals, line)?
+            }
             let rv = invoke_func_io(mut env, name, args, line, mut pending, live_stdin)?
             if rv is .Some(val) {
                 val
@@ -643,6 +1121,7 @@ priv fn eval_cond_io(mut env: Env, cond: Cond, line: u64, kw: str, mut pending: 
                 .Bool(b) => b
                 .Int(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got int" }
                 .Str(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got str" }
+                .List(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got list" }
             }
         }
         .Compare { left, op, right } => {
@@ -671,6 +1150,15 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
             let val = eval_expr_io(mut env, value, line, mut pending, live_stdin)?
             check_type_match(val, typ, name, line)?
             env.vars.insert(name.clone(), val)
+        }
+        .EliIndex { name, indices, typ, value, line } => {
+            let idxs: Vec<i64> = []
+            for idx_expr in indices {
+                let iv = eval_expr_io(mut env, idx_expr, line, mut pending, live_stdin)?
+                idxs.push(eval_index_val(iv, line)?)
+            }
+            let val = eval_expr_io(mut env, value, line, mut pending, live_stdin)?
+            apply_eli_index(mut env, name, idxs, typ, move val, line)?
         }
         .Mas { target, left, right, line } => {
             let lv = eval_expr_io(mut env, left, line, mut pending, live_stdin)?
@@ -704,7 +1192,31 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
             env.funcs.insert(name.clone(), FnDef { params: params.clone(), body: body.clone() })
         }
         .Call { name, args, line } => {
+            if (!env.funcs.contains(name) && is_builtin_fn(name)) {
+                let vals: Vec<Value> = []
+                for arg in args {
+                    vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
+                }
+                let _ = eval_builtin(mut env, name, vals, line)?
+                return
+            }
             let _ = invoke_func_io(mut env, name, args, line, mut pending, live_stdin)?
+        }
+        .Bait { kind, args, line } => {
+            match (kind) {
+                .Rage => {
+                    if (args.len() == 0) {
+                        fail RuntimeError { line: line, message: "bait rage" }
+                    }
+                    let parts: Vec<str> = []
+                    for arg in args {
+                        let val = eval_expr_io(mut env, arg, line, mut pending, live_stdin)?
+                        parts.push(val.display())
+                    }
+                    let msg = std.text.join(parts, " ")
+                    fail RuntimeError { line: line, message: "bait rage: $msg" }
+                }
+            }
         }
         .Fall { cond, body, line } => {
             if eval_cond_io(mut env, cond, line, "fall", mut pending, live_stdin)? {
@@ -752,6 +1264,9 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
                         }
                         .Str(_) => {
                             fail RuntimeError { line: line, message: "expected int or bool condition in veganos, got str" }
+                        }
+                        .List(_) => {
+                            fail RuntimeError { line: line, message: "expected int or bool condition in veganos, got list" }
                         }
                     }
                 }

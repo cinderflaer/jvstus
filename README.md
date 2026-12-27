@@ -9,13 +9,14 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 - Expressions: double-quoted `"..."` or single-quoted `'...'` strings (escapes: `\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers (`0`, `42`, `-7`), booleans (`true`, `false`), and variable identifiers (`[A-Za-z_][A-Za-z0-9_]*`).
 - Comparison operators in `fall` / `veganos`: `==`, `!=`, `<`, `<=`, `>`, `>=`.
 
-### Keywords (v0.2)
+### Keywords (v0.3)
 
 | Command | Beschreibung / Description |
 |---|---|
 | `bob <expr>[, <expr>...]` | Gibt 1+ Argumente mit Leerzeichen getrennt aus (`print`). |
-| `eli <name>[: <type>], <expr>` | Definiert oder aktualisiert eine Variable. Typen: `str`, `int`, `bool`, `any` (optional). |
-| `mas <var>, <rhs>` / `mas <dst>, <a>, <b>` | Addiert Integer (negativ für Subtraktion, overflow-geprüft) oder verkettet Strings. |
+| `eli <name>[: <type>], <expr>` | Definiert oder aktualisiert eine Variable. Typen: `str`, `int`, `bool`, `list`, `any` (optional). |
+| `eli <list>[<i>]..., <expr>` | Schreibt in einen 1-basierten Ebenen-/Spalten-Slot (z. B. `regal[23]`, `welt[23][4]`; wächst automatisch bis `100_000`). |
+| `mas <var>, <rhs>` / `mas <dst>, <a>, <b>` | Addiert Integer (negativ für Subtraktion, overflow-geprüft), verkettet Strings oder hängt Elemente/Listen an. |
 | `veg [<expr>]` | Rückgabe / Beenden (`return`). Ein Integer `0..=255` setzt den Exit-Code; in der REPL wird `=> <val>` angezeigt. |
 | `prod <var>, <rhs>` / `prod <dst>, <a>, <b>` | Multipliziert Integer (overflow-geprüft). |
 | `fall <cond>` ... `efraumas` | Bedingter Block (`bool`-Ausdruck oder `<left>, <op>, <right>`). |
@@ -23,10 +24,18 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 | `efraumas` | Schließt den innersten `fall`-, `veganos`- oder `neuerfall`-Block. |
 | `tom <name>[, <prompt>]` | Liest eine Zeile von stdin (optional mit Prompt ohne Zeilenumbruch). |
 | `neuerfall <name>[, <param>[: <type>]...]` ... `efraumas` | Definiert eine Funktion (Aufruf als `name(a, b)` oder `name a, b`; Rückgabe mit `veg`). |
+| `bait rage[, <msg>...]` | Stürzt sofort mit `RuntimeError` ab (Exit-Code `1`; in der REPL bleibt die Sitzung offen). |
+
+### Lists, 1-Based Layers & Builtins
+
+- Lists use `[...]` literals (`eli regal: list, []`, `eli xs: list, [10, 20, 30]`).
+- Indexing is **1-based** like Scratch (`regal[23]`, `welt[23][4]`, `"Äpfel"[1]`): unwritten slots return `""`, indexes `< 1` fail, and writes auto-grow up to `100_000` (auto-promoting empty intermediate slots to nested lists).
+- Builtin Scratch reporter functions (shadowable by `neuerfall`): `len(x)`, `has(list, v)`, `find(list, v)`, `insert(list, i, v)`, `remove(list, i)`, `pick(a, b)`, `int(x)`, `str(x)`.
 
 Examples:
 - [examples/hello.jvstus](examples/hello.jvstus) — variables, types, comments, and `bob`.
 - [examples/countdown.jvstus](examples/countdown.jvstus) — `mas`, `veg`, `prod`, `fall`, `veganos`, and `efraumas`.
+- [examples/layers.jvstus](examples/layers.jvstus) — lists, 1-based layers/columns (`regal[23]`, `welt[23][4]`), and Scratch builtins.
 
 ```jvstus
 #!/usr/bin/env jvstus
@@ -44,6 +53,7 @@ veg 0
 ./jvstus examples/hello.jvstus      # Run a file
 ./examples/hello.jvstus             # Run directly via shebang (with jvstus on PATH)
 ./examples/countdown.jvstus         # Run the v0.2 loop/math example
+./examples/layers.jvstus            # Run the v0.3 lists/layers example
 ./jvstus -e 'bob "hallo welt"'      # Run inline code
 ./jvstus -                          # Read and run a program from stdin
 ./jvstus --repl                     # Interactive REPL (also default with no args)

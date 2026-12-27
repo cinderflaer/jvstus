@@ -1,6 +1,6 @@
 namespace jvstus
 
-priv const VERSION: str = "jvstus 0.2.0"
+priv const VERSION: str = "jvstus 0.3.0"
 
 priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     let bytes = std.bytes.of_str(s)
@@ -27,15 +27,21 @@ priv fn print_usage() needs { std.sys.Stdio } {
 
 Keywords:
   bob <expr>[, ...]                  Print space-joined values with newline
-  eli <name>[: <type>], <val>        Define or assign variable (str|int|bool|any)
-  mas <var>, <rhs> | <dst>, <a>, <b> Add integers (negative to subtract) or concat strings
+  eli <name>[: <type>], <val>        Define or assign variable (str|int|bool|list|any)
+  eli <list>[<i>]..., <val>          Write 1-based layer/column slot (auto-grows)
+  mas <var>, <rhs> | <dst>, <a>, <b> Add ints, concat strs, or append/concat lists
   veg [<expr>]                       Return/exit (int 0..=255 sets exit code)
   prod <var>, <rhs> | <dst>, <a>, <b> Multiply integers
   fall <cond> ... efraumas           Conditional block
   veganos [<cond>] ... efraumas      Loop: forever, repeat-N (e.g. veganos 100), or while
   efraumas                           Close innermost fall/veganos/neuerfall block
   tom <name>[, <prompt>]             Read a line from stdin into variable
-  neuerfall <name>[, <param>...] ... Define a function (closed by efraumas)"
+  neuerfall <name>[, <param>...] ... Define a function (closed by efraumas)
+  bait rage[, <msg>...]              Crash with RuntimeError (exit code 1)
+
+Builtins:
+  len(x)  has(list, v)  find(list, v)  insert(list, i, v)  remove(list, i)
+  pick(a, b)  int(x)  str(x)"
     write_stdout_line(help)
 }
 
@@ -59,7 +65,7 @@ priv fn format_runtime_err(source_name: str, e: RuntimeError) -> str {
     }
 }
 
-priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs { std.sys.Stdio } {
+priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs { std.sys.Stdio, std.sys.Clock } {
     let stmts = parse_program(src) catch {
         ParseError { line, col, message } => {
             let e = ParseError { line: line, col: col, message: message }
@@ -67,7 +73,7 @@ priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs 
             return 1
         }
     }
-    let env = Env.new()
+    let env = Env.with_seed(std.sys.Clock.now())
     let pending = std.bytes.Bytes.new()
     eval_program_io(mut env, stmts, mut pending, live_stdin) catch {
         RuntimeError { line, message } => {
@@ -143,8 +149,8 @@ priv fn exec_repl_src(mut env: Env, src: str, mut pending: std.bytes.Bytes, mut 
     }
 }
 
-priv fn run_repl() -> u8 needs { std.sys.Stdio } {
-    let env = Env.new()
+priv fn run_repl() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
+    let env = Env.with_seed(std.sys.Clock.now())
     let known_fns: Set<str> = Set.new()
     let pending = std.bytes.Bytes.new()
     let block_buf: Vec<str> = []

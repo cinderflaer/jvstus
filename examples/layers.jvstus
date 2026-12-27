@@ -1,0 +1,28 @@
+#!/usr/bin/env jvstus
+# Listen, 1-basierte Ebenen & Spalten (jvstus v0.3)
+
+eli regal: list, []
+eli regal[23], "Hallo Ebene 23"
+bob "Ebene 23:", regal[23]
+bob "Leere Ebene 1:", regal[1]
+bob "Laenge:", len(regal)
+
+eli welt: list, []
+eli welt[23][4], "Diamant"
+bob "Ebene 23, Spalte 4:", welt[23][4]
+bob "Leerer Slot 5x5:", welt[5][5]
+
+eli rucksack: list, ["Brot", "Apfel"]
+mas rucksack, "Kompass"
+bob "Rucksack:", rucksack
+bob "Hat Apfel:", has(rucksack, "Apfel")
+bob "Position Kompass:", find(rucksack, "Kompass")
+
+eli sortiert: list, insert(rucksack, 1, "Karte")
+bob "Nach insert:", sortiert
+eli ohne_brot: list, remove(sortiert, 2)
+bob "Nach remove:", ohne_brot
+
+bob "Wuerfel (1..6):", pick(1, 6)
+bob "Zeichen 1 von Äpfel:", "Äpfel"[1], "Laenge:", len("Äpfel")
+veg 0

@@ -243,3 +243,95 @@ test "eval_neuerfall_max_depth_and_void_expr_fail" {
     }
     assert failed_void
 }
+
+test "eval_list_1d_and_2d_layers_auto_grow" {
+    let src = "eli regal: list, []\neli regal[23], \"Hallo\"\nbob regal[23]\nbob regal[1]\nbob regal[99]\nbob len(regal)\neli welt: list, []\neli welt[23][4], \"Diamant\"\nbob welt[23][4]\nbob welt[23][1]\nbob welt[5][5]"
+    let out = run_source(src)?
+    assert out == ["Hallo", "", "", "23", "Diamant", "", ""]
+}
+
+test "eval_list_index_errors" {
+    let cases = [
+        "eli a: list, []\nbob a[0]",
+        "eli a: list, []\neli a[0], \"x\"",
+        "eli a: list, []\neli a[100001], \"x\"",
+        "eli x: int, 5\nbob x[1]",
+        "eli s: str, \"text\"\neli s[1], \"a\"",
+        "eli w: list, [42]\neli w[1][2], \"x\"",
+    ]
+    for src in cases {
+        let failed = false
+        let _: Vec<str> = run_source(src) catch {
+            RuntimeError { .. } => {
+                failed = true
+                []
+            }
+            ParseError { .. } => {
+                assert false
+                []
+            }
+        }
+        assert failed
+    }
+}
+
+test "eval_str_utf8_indexing_and_len" {
+    let src = "eli w: str, \"Äpfel\"\nbob w[1]\nbob w[2]\nbob w[99]\nbob len(w)"
+    let out = run_source(src)?
+    assert out == ["Ä", "p", "", "5"]
+}
+
+test "eval_mas_list_append_and_concat" {
+    let src = "eli xs: list, [1, 2]\nmas xs, 3\nbob xs\nmas ys, xs, [4, 5]\nbob ys\nmas zs, ys, \"hi\"\nbob zs\nfall xs, ==, [1, 2, 3]\nbob \"eq\"\nefraumas"
+    let out = run_source(src)?
+    assert out == ["[1, 2, 3]", "[1, 2, 3, 4, 5]", "[1, 2, 3, 4, 5, hi]", "eq"]
+}
+
+test "eval_scratch_builtins_and_shadowing" {
+    let src = "eli a: list, [10, 20, 30]\nbob has(a, 20)\nbob has(a, 99)\nbob find(a, 30)\nbob find(a, 99)\neli b: list, insert(a, 2, 15)\nbob b\neli c: list, remove(b, 1)\nbob c\nbob int(\"42\")\nbob int(true)\nbob int(false)\nbob str(c)"
+    let out = run_source(src)?
+    assert out == ["true", "false", "3", "0", "[10, 15, 20, 30]", "[15, 20, 30]", "42", "1", "0", "[15, 20, 30]"]
+
+    let env = Env.with_seed(12345)
+    let stmts = parse_program("bob pick(1, 6)\nbob pick(10, 1)")?
+    let p_out = eval_program(mut env, stmts)?
+    assert p_out.len() == 2
+
+    let shadow = "neuerfall len, x: int\nprod r, x, 10\nveg r\nefraumas\nbob len(7)"
+    let s_out = run_source(shadow)?
+    assert s_out == ["70"]
+}
+
+test "eval_bait_rage_crash" {
+    let msg1 = ""
+    let failed1 = false
+    let _: Vec<str> = run_source("bait rage") catch {
+        RuntimeError { message, .. } => {
+            msg1 = message
+            failed1 = true
+            []
+        }
+        ParseError { .. } => {
+            assert false
+            []
+        }
+    }
+    assert failed1
+    assert msg1 == "bait rage"
+
+    let msg2 = ""
+    let failed2 = false
+    let _: Vec<str> = run_source("eli code: int, 500\nbait rage, \"kaputt\", code") catch {
+        RuntimeError { message, .. } => {
+            msg2 = message
+            failed2 = true
+            []
+        }
+        ParseError { .. } => {
+            assert false
+            []
+        }
+    }
+    assert failed2
+    assert msg2 == "bait rage: kaputt 500"
+}
