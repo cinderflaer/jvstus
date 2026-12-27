@@ -107,8 +107,21 @@ priv fn looks_like_int(s: str) -> bool {
 
 priv fn try_parse_call(raw: str, line_no: u64, col: u64) -> Option<CallParts> fails { ParseError } {
     let open_pos: Option<u64> = .None
+    let in_quote: u8 = 0
+    let escaped: bool = false
     for i in 0..raw.len() {
-        if (raw.byte(i) == '(') {
+        let b = raw.byte(i)
+        if (in_quote != 0) {
+            if (escaped) {
+                escaped = false
+            } else if (b == '\\') {
+                escaped = true
+            } else if (b == in_quote) {
+                in_quote = 0
+            }
+        } else if (b == '"' || b == '\'') {
+            in_quote = b
+        } else if (b == '(') {
             open_pos = .Some(i)
             break
         }
@@ -116,19 +129,18 @@ priv fn try_parse_call(raw: str, line_no: u64, col: u64) -> Option<CallParts> fa
     let .Some(pos) = open_pos else {
         return .None
     }
-    let name_span = trim_span(raw, 0, pos)
-    let name = copy_slice(raw, name_span.start, name_span.end)
+    let name = copy_slice(raw, 0, pos)
     if (!is_valid_ident(name)) {
         fail ParseError {
             line: line_no,
-            col: col + name_span.start,
+            col: col,
             message: "invalid function name '$name'",
         }
     }
     if (is_keyword(name)) {
         fail ParseError {
             line: line_no,
-            col: col + name_span.start,
+            col: col,
             message: "cannot call keyword '$name' as a function",
         }
     }
