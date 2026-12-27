@@ -5,12 +5,39 @@ priv struct EliTarget {
     typ: Option<TypeTag>
 }
 
+priv struct CallParts {
+    name: str
+    args: Vec<Expr>
+}
+
+@derive(Copy, Eq)
+priv enum BlockKind {
+    Fall
+    Veganos
+    Neuerfall
+}
+
 priv struct BlockFrame {
-    is_loop: bool
+    kind: BlockKind
     cond: Cond
+    fn_name: str
+    fn_params: Vec<FnParam>
     line: u64
     col: u64
     body: Vec<Stmt>
+}
+
+priv fn is_keyword(s: str) -> bool {
+    s == "bob" ||
+        s == "eli" ||
+        s == "mas" ||
+        s == "veg" ||
+        s == "prod" ||
+        s == "fall" ||
+        s == "veganos" ||
+        s == "efraumas" ||
+        s == "tom" ||
+        s == "neuerfall"
 }
 
 priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseError } {
@@ -78,6 +105,59 @@ priv fn looks_like_int(s: str) -> bool {
     true
 }
 
+priv fn try_parse_call(raw: str, line_no: u64, col: u64) -> Option<CallParts> fails { ParseError } {
+    let open_pos: Option<u64> = .None
+    for i in 0..raw.len() {
+        if (raw.byte(i) == '(') {
+            open_pos = .Some(i)
+            break
+        }
+    }
+    let .Some(pos) = open_pos else {
+        return .None
+    }
+    let name_span = trim_span(raw, 0, pos)
+    let name = copy_slice(raw, name_span.start, name_span.end)
+    if (!is_valid_ident(name)) {
+        fail ParseError {
+            line: line_no,
+            col: col + name_span.start,
+            message: "invalid function name '$name'",
+        }
+    }
+    if (is_keyword(name)) {
+        fail ParseError {
+            line: line_no,
+            col: col + name_span.start,
+            message: "cannot call keyword '$name' as a function",
+        }
+    }
+    if (raw.byte(raw.len() - 1) != ')') {
+        fail ParseError {
+            line: line_no,
+            col: col + pos,
+            message: "expected closing ')' in call to '$name'",
+        }
+    }
+    let inner_span = trim_span(raw, pos + 1, raw.len() - 1)
+    let args: Vec<Expr> = []
+    if (inner_span.start < inner_span.end) {
+        let inner = copy_slice(raw, inner_span.start, inner_span.end)
+        let raw_args = split_comma_args(inner, col + inner_span.start, line_no)?
+        for a in raw_args {
+            if (a.text.is_empty()) {
+                fail ParseError {
+                    line: line_no,
+                    col: a.col,
+                    message: "empty argument in call to '$name'",
+                }
+            }
+            args.push(parse_expr(a.text, line_no, a.col)?)
+        }
+    }
+    .Some(CallParts { name: name, args: args })
+}
+
 priv fn parse_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError } {
     if (raw.is_empty()) {
         fail ParseError {
@@ -90,6 +170,10 @@ priv fn parse_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError 
     if (first == '"' || first == '\'') {
         let s = unescape_string(raw, first, line_no, col)?
         return .StrLit(s)
+    }
+    let maybe_call = try_parse_call(raw, line_no, col)?
+    if (maybe_call is .Some(call)) {
+        return .Call { name: call.name, args: call.args }
     }
     if (raw == "true") {
         return .BoolLit(true)
@@ -284,6 +368,55 @@ priv fn parse_tom(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
     .Tom { target: target, prompt: prompt, line: line_no }
 }
 
+priv fn parse_neuerfall_header(cl: CommandLine, line_no: u64) -> BlockFrame fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "neuerfall requires a function name",
+        }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    let name = raw_args[0].text.clone()
+    if (!is_valid_ident(name)) {
+        fail ParseError {
+            line: line_no,
+            col: raw_args[0].col,
+            message: "invalid function name '$name'",
+        }
+    }
+    if (is_keyword(name)) {
+        fail ParseError {
+            line: line_no,
+            col: raw_args[0].col,
+            message: "function name '$name' cannot be a keyword",
+        }
+    }
+    let params: Vec<FnParam> = []
+    let seen: Set<str> = Set.new()
+    for i in 1..raw_args.len() {
+        let target = parse_eli_target(raw_args[i].text, line_no, raw_args[i].col)?
+        if (seen.contains(target.name)) {
+            fail ParseError {
+                line: line_no,
+                col: raw_args[i].col,
+                message: "duplicate parameter name '${target.name}' in function '$name'",
+            }
+        }
+        let _ = seen.insert(target.name.clone())
+        params.push(FnParam { name: target.name, typ: target.typ })
+    }
+    BlockFrame {
+        kind: .Neuerfall,
+        cond: .Value(.BoolLit(false)),
+        fn_name: name,
+        fn_params: params,
+        line: line_no,
+        col: cl.cmd_col,
+        body: [],
+    }
+}
+
 priv fn push_stmt(mut root: Vec<Stmt>, mut stack: Vec<BlockFrame>, move stmt: Stmt) {
     if (stack.is_empty()) {
         root.push(move stmt)
@@ -299,23 +432,33 @@ priv fn push_stmt(mut root: Vec<Stmt>, mut stack: Vec<BlockFrame>, move stmt: St
     stack.push(move frame)
 }
 
-pub fn block_depth_delta(line: str) -> i64 {
-    if (is_blank_or_comment(line)) {
-        return 0
+priv fn collect_fn_names(lines: Vec<str>, known_fns: Set<str>) -> Set<str> {
+    let fns: Set<str> = Set.new()
+    for name in known_fns.items_view() {
+        let _ = fns.insert(name.clone())
     }
-    let .Some(cl) = split_command_and_args(line) else {
-        return 0
+    for i in 0..lines.len() {
+        let line = lines[i]
+        if (is_blank_or_comment(line)) {
+            continue
+        }
+        let .Some(cl) = split_command_and_args(line) else {
+            continue
+        }
+        if (cl.cmd == "neuerfall" && !cl.rest.is_empty()) {
+            let raw_args = split_comma_args(cl.rest, cl.rest_col, i + 1) catch {
+                ParseError { .. } => continue
+            }
+            let name = raw_args[0].text.clone()
+            if (is_valid_ident(name) && !is_keyword(name)) {
+                let _ = fns.insert(name)
+            }
+        }
     }
-    if (cl.cmd == "fall" || cl.cmd == "veganos") {
-        return 1
-    }
-    if (cl.cmd == "efraumas") {
-        return -1
-    }
-    0
+    fns
 }
 
-pub fn parse_line(src: str, line_no: u64) -> Option<Stmt> fails { ParseError } {
+priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Option<Stmt> fails { ParseError } {
     if (is_blank_or_comment(src)) {
         return .None
     }
@@ -378,12 +521,35 @@ pub fn parse_line(src: str, line_no: u64) -> Option<Stmt> fails { ParseError } {
     if (cl.cmd == "tom") {
         return .Some(parse_tom(cl, line_no)?)
     }
-    if (cl.cmd == "fall" || cl.cmd == "veganos" || cl.cmd == "efraumas") {
+    if (cl.cmd == "fall" || cl.cmd == "veganos" || cl.cmd == "neuerfall" || cl.cmd == "efraumas") {
         fail ParseError {
             line: line_no,
             col: cl.cmd_col,
             message: "'${cl.cmd}' is only valid inside a multi-line program",
         }
+    }
+    let span = trim_span(src, 0, src.len())
+    let trimmed = copy_slice(src, span.start, span.end)
+    let maybe_call = try_parse_call(trimmed, line_no, span.start + 1)?
+    if (maybe_call is .Some(call)) {
+        return .Some(.Call { name: call.name, args: call.args, line: line_no })
+    }
+    if (known_fns.contains(cl.cmd)) {
+        let args: Vec<Expr> = []
+        if (!cl.rest.is_empty()) {
+            let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+            for a in raw_args {
+                if (a.text.is_empty()) {
+                    fail ParseError {
+                        line: line_no,
+                        col: a.col,
+                        message: "empty argument in call to '${cl.cmd}'",
+                    }
+                }
+                args.push(parse_expr(a.text, line_no, a.col)?)
+            }
+        }
+        return .Some(.Call { name: cl.cmd, args: args, line: line_no })
     }
     fail ParseError {
         line: line_no,
@@ -392,10 +558,31 @@ pub fn parse_line(src: str, line_no: u64) -> Option<Stmt> fails { ParseError } {
     }
 }
 
-pub fn parse_program(src: str) -> Vec<Stmt> fails { ParseError } {
+pub fn block_depth_delta(line: str) -> i64 {
+    if (is_blank_or_comment(line)) {
+        return 0
+    }
+    let .Some(cl) = split_command_and_args(line) else {
+        return 0
+    }
+    if (cl.cmd == "fall" || cl.cmd == "veganos" || cl.cmd == "neuerfall") {
+        return 1
+    }
+    if (cl.cmd == "efraumas") {
+        return -1
+    }
+    0
+}
+
+pub fn parse_line(src: str, line_no: u64) -> Option<Stmt> fails { ParseError } {
+    parse_line_with_fns(src, line_no, Set.new())?
+}
+
+pub fn parse_program_with_fns(src: str, known_fns: Set<str>) -> Vec<Stmt> fails { ParseError } {
     let root: Vec<Stmt> = []
     let stack: Vec<BlockFrame> = []
     let lines = src.split("\n")
+    let fns = collect_fn_names(lines, known_fns)
     for i in 0..lines.len() {
         let line = lines[i]
         let line_no = i + 1
@@ -407,13 +594,18 @@ pub fn parse_program(src: str) -> Vec<Stmt> fails { ParseError } {
         }
         if (cl.cmd == "fall" || cl.cmd == "veganos") {
             let cond = parse_cond(cl, line_no)?
+            let kind: BlockKind = if (cl.cmd == "veganos") { .Veganos } else { .Fall }
             stack.push(BlockFrame {
-                is_loop: cl.cmd == "veganos",
+                kind: kind,
                 cond: cond,
+                fn_name: "",
+                fn_params: [],
                 line: line_no,
                 col: cl.cmd_col,
                 body: [],
             })
+        } else if (cl.cmd == "neuerfall") {
+            stack.push(parse_neuerfall_header(cl, line_no)?)
         } else if (cl.cmd == "efraumas") {
             if (!cl.rest.is_empty()) {
                 fail ParseError {
@@ -429,14 +621,19 @@ pub fn parse_program(src: str) -> Vec<Stmt> fails { ParseError } {
                     message: "unmatched efraumas",
                 }
             }
-            let stmt: Stmt = if (frame.is_loop) {
-                .Veganos { cond: frame.cond, body: frame.body, line: frame.line }
-            } else {
-                .Fall { cond: frame.cond, body: frame.body, line: frame.line }
+            let stmt: Stmt = match frame.kind {
+                .Fall => .Fall { cond: frame.cond, body: frame.body, line: frame.line }
+                .Veganos => .Veganos { cond: frame.cond, body: frame.body, line: frame.line }
+                .Neuerfall => .Neuerfall {
+                    name: frame.fn_name,
+                    params: frame.fn_params,
+                    body: frame.body,
+                    line: frame.line,
+                }
             }
             push_stmt(mut root, mut stack, move stmt)
         } else {
-            let maybe = parse_line(line, line_no)?
+            let maybe = parse_line_with_fns(line, line_no, fns)?
             if (maybe is .Some(stmt)) {
                 push_stmt(mut root, mut stack, move stmt)
             }
@@ -446,7 +643,11 @@ pub fn parse_program(src: str) -> Vec<Stmt> fails { ParseError } {
         let top = stack.pop() catch {
             NotFound { .. } => return root
         }
-        let kind = if (top.is_loop) { "veganos" } else { "fall" }
+        let kind = match top.kind {
+            .Fall => "fall"
+            .Veganos => "veganos"
+            .Neuerfall => "neuerfall"
+        }
         fail ParseError {
             line: top.line,
             col: top.col,
@@ -454,4 +655,8 @@ pub fn parse_program(src: str) -> Vec<Stmt> fails { ParseError } {
         }
     }
     root
+}
+
+pub fn parse_program(src: str) -> Vec<Stmt> fails { ParseError } {
+    parse_program_with_fns(src, Set.new())?
 }

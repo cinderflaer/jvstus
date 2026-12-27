@@ -156,8 +156,47 @@ test "block_depth_delta_values" {
     assert block_depth_delta("bob \"hi\"") == 0
     assert block_depth_delta("fall true") == 1
     assert block_depth_delta("  veganos n, >, 0") == 1
+    assert block_depth_delta("neuerfall greet, name: str") == 1
     assert block_depth_delta("efraumas") == -1
     assert block_depth_delta("  efraumas  ") == -1
+}
+
+test "neuerfall_and_calls" {
+    let src = """
+bob add(1, 2)
+add(3, 4)
+add 5, 6
+neuerfall add, a: int, b
+    mas r, a, b
+    veg r
+efraumas
+"""
+    let stmts = parse_program(src)?
+    assert stmts.len() == 4
+    assert stmts[0] == .Bob {
+        args: [.Call { name: "add", args: [.IntLit(1), .IntLit(2)] }],
+        line: 1,
+    }
+    assert stmts[1] == .Call { name: "add", args: [.IntLit(3), .IntLit(4)], line: 2 }
+    assert stmts[2] == .Call { name: "add", args: [.IntLit(5), .IntLit(6)], line: 3 }
+    assert stmts[3] == .Neuerfall {
+        name: "add",
+        params: [
+            FnParam { name: "a", typ: .Some(.Int) },
+            FnParam { name: "b", typ: .None },
+        ],
+        body: [
+            .Mas { target: "r", left: .Var("a"), right: .Var("b"), line: 5 },
+            .Veg { value: .Some(.Var("r")), line: 6 },
+        ],
+        line: 4,
+    }
+
+    let known: Set<str> = Set.new()
+    let _ = known.insert("hello")
+    let repl = parse_program_with_fns("hello \"welt\"", known)?
+    assert repl.len() == 1
+    assert repl[0] == .Call { name: "hello", args: [.StrLit("welt")], line: 1 }
 }
 
 test "parse_errors" {
@@ -210,6 +249,12 @@ test "parse_program_block_errors" {
         "fall a, ===, b\nbob \"bad\"\nefraumas",
         "fall a, b\nbob \"two\"\nefraumas",
         "fall\nbob \"empty\"\nefraumas",
+        "neuerfall\nveg\nefraumas",
+        "neuerfall bob\nveg\nefraumas",
+        "neuerfall f, x, x\nveg\nefraumas",
+        "neuerfall f\nbob \"unclosed\"",
+        "bob add(1, 2",
+        "bob bob(1)",
     ]
     for src in cases {
         let failed = false

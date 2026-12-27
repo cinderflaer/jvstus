@@ -19,11 +19,18 @@ pub enum CmpOp {
 }
 
 @derive(Eq)
+pub struct FnParam {
+    pub name: str
+    pub typ: Option<TypeTag>
+}
+
+@derive(Eq)
 pub enum Expr {
     StrLit(str)
     IntLit(i64)
     BoolLit(bool)
     Var(str)
+    Call { name: str, args: Vec<Expr> }
 }
 
 @derive(Eq)
@@ -42,6 +49,8 @@ pub enum Stmt {
     Tom { target: str, prompt: Option<Expr>, line: u64 }
     Fall { cond: Cond, body: Vec<Stmt>, line: u64 }
     Veganos { cond: Cond, body: Vec<Stmt>, line: u64 }
+    Neuerfall { name: str, params: Vec<FnParam>, body: Vec<Stmt>, line: u64 }
+    Call { name: str, args: Vec<Expr>, line: u64 }
 }
 
 @derive(Eq)
