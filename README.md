@@ -1,5 +1,8 @@
 # jvstus
 
+> **Achtung:** Diese Sprache ist kompletter Bullshit — und genau das ist der Sinn.
+> *(Disclaimer: This language is complete bullshit — and that's the whole point.)*
+
 A minimal, line-based esoteric programming language implemented in **Blood 0.0.25** and built inside a reproducible **Vsection** workspace.
 
 ## Syntax
@@ -72,4 +75,10 @@ vsection exec jvstus-dev --cwd /work -- blood check
 vsection exec jvstus-dev --cwd /work -- blood lint
 vsection exec jvstus-dev --cwd /work -- blood build -o /work/jvstus
 vsection down jvstus-dev
+```
+
+One-shot check with `--copy .`:
+
+```sh
+vsection run -c system.conf --copy . -- sh -c 'cd /work/jvstus && blood test && blood build -o /work/jvstus-bin'
 ```
