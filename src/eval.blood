@@ -1,6 +1,7 @@
 namespace jvstus
 
 priv const MAX_CALL_DEPTH: u64 = 256
+priv const MAX_IMPORT_DEPTH: u64 = 16
 priv const MAX_LIST_INDEX: i64 = 100000
 priv const DEFAULT_RNG_SEED: u64 = 0x9E3779B97F4A7C15
 pub const DEFAULT_WEB_MAX_STEPS: u64 = 200000
@@ -29,12 +30,12 @@ pub fn Value.display(v: Value) -> str {
     }
 }
 
-pub fn Value.type_tag(v: Value) -> TypeTag {
+pub fn Value.type_name(v: Value) -> str {
     match (v) {
-        .Str(_) => .Str
-        .Int(_) => .Int
-        .Bool(_) => .Bool
-        .List(_) => .List
+        .Str(_) => "Str"
+        .Int(_) => "Int"
+        .Bool(_) => "Bool"
+        .List(_) => "List"
     }
 }
 
@@ -53,7 +54,7 @@ pub fn RuntimeError.format(e: RuntimeError) -> str {
 }
 
 pub struct FnDef {
-    pub params: Vec<FnParam>
+    pub params: Vec<str>
     pub body: Vec<Stmt>
 }
 
@@ -77,6 +78,12 @@ pub struct Env {
     pub headless_ui: bool
     pub steps: u64
     pub max_steps: u64
+    pub imported_libs: Set<str>
+    pub script_dir: str
+    pub import_depth: u64
+    pub imported_files: Set<str>
+    pub allow_file_imports: bool
+    pub now_unix_ns: i64
 }
 
 pub fn Env.new() -> Env {
@@ -93,6 +100,12 @@ pub fn Env.new() -> Env {
         headless_ui: false,
         steps: 0,
         max_steps: 0,
+        imported_libs: Set.new(),
+        script_dir: ".",
+        import_depth: 0,
+        imported_files: Set.new(),
+        allow_file_imports: true,
+        now_unix_ns: 0,
     }
 }
 
@@ -111,6 +124,12 @@ pub fn Env.with_seed(seed: u64) -> Env {
         headless_ui: false,
         steps: 0,
         max_steps: 0,
+        imported_libs: Set.new(),
+        script_dir: ".",
+        import_depth: 0,
+        imported_files: Set.new(),
+        allow_file_imports: true,
+        now_unix_ns: 0,
     }
 }
 
@@ -128,6 +147,12 @@ pub fn Env.with_inputs(lines: Vec<str>) -> Env {
         headless_ui: false,
         steps: 0,
         max_steps: 0,
+        imported_libs: Set.new(),
+        script_dir: ".",
+        import_depth: 0,
+        imported_files: Set.new(),
+        allow_file_imports: true,
+        now_unix_ns: 0,
     }
 }
 
@@ -286,8 +311,7 @@ priv fn set_list_path(mut items: Vec<Value>, indices: Vec<i64>, dim: u64, move v
     true
 }
 
-priv fn apply_eli_index(mut env: Env, name: str, indices: Vec<i64>, typ: Option<TypeTag>, move val: Value, line: u64) fails { RuntimeError } {
-    check_type_match(val, typ, name, line)?
+priv fn apply_eli_index(mut env: Env, name: str, indices: Vec<i64>, move val: Value, line: u64) fails { RuntimeError } {
     if !env.vars.contains(name) {
         fail RuntimeError {
             line: line
@@ -316,20 +340,6 @@ priv fn apply_eli_index(mut env: Env, name: str, indices: Vec<i64>, typ: Option<
         .Bool(b) => {
             env.vars.insert(name.clone(), .Bool(b))
             fail RuntimeError { line: line, message: "variable '$name' is bool, expected list" }
-        }
-    }
-}
-
-priv fn check_type_match(val: Value, typ: Option<TypeTag>, name: str, line: u64) fails { RuntimeError } {
-    if typ is .Some(expected) {
-        let actual = val.type_tag()
-        if !(expected is .Any) && actual != expected {
-            let exp_name = expected.name()
-            let act_name = actual.name()
-            fail RuntimeError {
-                line: line
-                message: "type mismatch for '$name': expected $exp_name, got $act_name"
-            }
         }
     }
 }
@@ -428,13 +438,13 @@ priv fn apply_prod(lv: Value, rv: Value, line: u64) -> Value fails { RuntimeErro
 priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails { RuntimeError } {
     match (op) {
         .Eq => {
-            if (lv.type_tag() != rv.type_tag()) {
+            if (lv.type_name() != rv.type_name()) {
                 fail RuntimeError { line: line, message: "type mismatch in comparison" }
             }
             lv == rv
         }
         .Ne => {
-            if (lv.type_tag() != rv.type_tag()) {
+            if (lv.type_name() != rv.type_name()) {
                 fail RuntimeError { line: line, message: "type mismatch in comparison" }
             }
             lv != rv
@@ -495,7 +505,7 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
 }
 
 priv fn is_builtin_fn(name: str) -> bool {
-    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal"
+    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf"
 }
 
 priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
@@ -669,6 +679,10 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
             .None => fail RuntimeError { line: line, message: "unknown Peter widget '$id'" }
         }
     }
+    if (name == "TypeOf") {
+        expect_arity(name, args, 1, line)?
+        return .Str(args[0].type_name())
+    }
     fail RuntimeError { line: line, message: "undefined function '$name'" }
 }
 
@@ -746,6 +760,18 @@ priv fn eval_expr_pure(mut env: Env, expr: Expr, line: u64, mut out: Vec<str>) -
                 }
                 return eval_builtin(mut env, name, vals, line)?
             }
+            if (!env.funcs.contains(name)) {
+                if stdlib_owner(name) is .Some(lib) {
+                    if (!env.imported_libs.contains(lib)) {
+                        fail RuntimeError { line: line, message: "library '$lib' is not imported — add 'Import $lib' first" }
+                    }
+                    let vals: Vec<Value> = []
+                    for arg in args {
+                        vals.push(eval_expr_pure(mut env, arg, line, mut out)?)
+                    }
+                    return eval_stdlib(mut env, lib, name, vals, line)?
+                }
+            }
             let rv = invoke_func_pure(mut env, name, args, line, mut out)?
             if rv is .Some(val) {
                 val
@@ -778,9 +804,8 @@ priv fn invoke_func_pure(mut env: Env, name: str, args: Vec<Expr>, line: u64, mu
     let locals: Map<str, Value> = Map.new()
     for i in 0..args.len() {
         let val = eval_expr_pure(mut env, args[i], line, mut out)?
-        let param = fn_def.params[i]
-        check_type_match(val, param.typ, param.name, line)?
-        locals.insert(param.name.clone(), val)
+        let param_name = fn_def.params[i]
+        locals.insert(param_name.clone(), val)
     }
     let saved_vars = std.mem.replace(mut env.vars, locals)
     let saved_returned = env.returned
@@ -1085,6 +1110,7 @@ priv fn stmt_line_of(stmt: Stmt) -> u64 {
         .Call { line, .. } => line
         .Bait { line, .. } => line
         .Ui { line, .. } => line
+        .Import { line, .. } => line
     }
 }
 
@@ -1102,19 +1128,18 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
             }
             out.push(std.text.join(parts, " "))
         }
-        .Eli { name, typ, value, line } => {
+        .Eli { name, value, line } => {
             let val = eval_expr_pure(mut env, value, line, mut out)?
-            check_type_match(val, typ, name, line)?
             env.vars.insert(name.clone(), val)
         }
-        .EliIndex { name, indices, typ, value, line } => {
+        .EliIndex { name, indices, value, line } => {
             let idxs: Vec<i64> = []
             for idx_expr in indices {
                 let iv = eval_expr_pure(mut env, idx_expr, line, mut out)?
                 idxs.push(eval_index_val(iv, line)?)
             }
             let val = eval_expr_pure(mut env, value, line, mut out)?
-            apply_eli_index(mut env, name, idxs, typ, move val, line)?
+            apply_eli_index(mut env, name, idxs, move val, line)?
         }
         .Mas { target, left, right, line } => {
             let lv = eval_expr_pure(mut env, left, line, mut out)?
@@ -1155,7 +1180,32 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
                 let _ = eval_builtin(mut env, name, vals, line)?
                 return
             }
+            if (!env.funcs.contains(name)) {
+                if stdlib_owner(name) is .Some(lib) {
+                    if (!env.imported_libs.contains(lib)) {
+                        fail RuntimeError { line: line, message: "library '$lib' is not imported — add 'Import $lib' first" }
+                    }
+                    let vals: Vec<Value> = []
+                    for arg in args {
+                        vals.push(eval_expr_pure(mut env, arg, line, mut out)?)
+                    }
+                    let _ = eval_stdlib(mut env, lib, name, vals, line)?
+                    return
+                }
+            }
             let _ = invoke_func_pure(mut env, name, args, line, mut out)?
+        }
+        .Import { name, is_file, line } => {
+            if (is_file) {
+                if (!env.allow_file_imports) {
+                    fail RuntimeError { line: line, message: "file imports are disabled in web sandbox" }
+                }
+                fail RuntimeError { line: line, message: "file import '$name' is not available in pure eval mode" }
+            }
+            if (!is_stdlib_name(name)) {
+                fail RuntimeError { line: line, message: "unknown standard library '$name'" }
+            }
+            let _ = env.imported_libs.insert(name.clone())
         }
         .Bait { kind, args, line } => {
             match (kind) {
@@ -1358,7 +1408,7 @@ priv fn read_line_live(mut pending: std.bytes.Bytes, live_stdin: bool) -> str ne
     }
 }
 
-priv fn eval_expr_io(mut env: Env, expr: Expr, line: u64, mut pending: std.bytes.Bytes, live_stdin: bool) -> Value needs { std.sys.Stdio } fails { RuntimeError } {
+priv fn eval_expr_io(mut env: Env, expr: Expr, line: u64, mut pending: std.bytes.Bytes, live_stdin: bool) -> Value needs { std.sys.Stdio, std.sys.Fs } fails { RuntimeError } {
     match (expr) {
         .StrLit(s) => .Str(s.clone())
         .IntLit(n) => .Int(n)
@@ -1384,6 +1434,18 @@ priv fn eval_expr_io(mut env: Env, expr: Expr, line: u64, mut pending: std.bytes
                 }
                 return eval_builtin(mut env, name, vals, line)?
             }
+            if (!env.funcs.contains(name)) {
+                if stdlib_owner(name) is .Some(lib) {
+                    if (!env.imported_libs.contains(lib)) {
+                        fail RuntimeError { line: line, message: "library '$lib' is not imported — add 'Import $lib' first" }
+                    }
+                    let vals: Vec<Value> = []
+                    for arg in args {
+                        vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
+                    }
+                    return eval_stdlib(mut env, lib, name, vals, line)?
+                }
+            }
             let rv = invoke_func_io(mut env, name, args, line, mut pending, live_stdin)?
             if rv is .Some(val) {
                 val
@@ -1397,7 +1459,7 @@ priv fn eval_expr_io(mut env: Env, expr: Expr, line: u64, mut pending: std.bytes
     }
 }
 
-priv fn invoke_func_io(mut env: Env, name: str, args: Vec<Expr>, line: u64, mut pending: std.bytes.Bytes, live_stdin: bool) -> Option<Value> needs { std.sys.Stdio } fails { RuntimeError } {
+priv fn invoke_func_io(mut env: Env, name: str, args: Vec<Expr>, line: u64, mut pending: std.bytes.Bytes, live_stdin: bool) -> Option<Value> needs { std.sys.Stdio, std.sys.Fs } fails { RuntimeError } {
     if (env.call_depth >= MAX_CALL_DEPTH) {
         fail RuntimeError {
             line: line
@@ -1416,9 +1478,8 @@ priv fn invoke_func_io(mut env: Env, name: str, args: Vec<Expr>, line: u64, mut 
     let locals: Map<str, Value> = Map.new()
     for i in 0..args.len() {
         let val = eval_expr_io(mut env, args[i], line, mut pending, live_stdin)?
-        let param = fn_def.params[i]
-        check_type_match(val, param.typ, param.name, line)?
-        locals.insert(param.name.clone(), val)
+        let param_name = fn_def.params[i]
+        locals.insert(param_name.clone(), val)
     }
     let saved_vars = std.mem.replace(mut env.vars, locals)
     let saved_returned = env.returned
@@ -1441,7 +1502,7 @@ priv fn invoke_func_io(mut env: Env, name: str, args: Vec<Expr>, line: u64, mut 
     result
 }
 
-priv fn eval_cond_io(mut env: Env, cond: Cond, line: u64, kw: str, mut pending: std.bytes.Bytes, live_stdin: bool) -> bool needs { std.sys.Stdio } fails { RuntimeError } {
+priv fn eval_cond_io(mut env: Env, cond: Cond, line: u64, kw: str, mut pending: std.bytes.Bytes, live_stdin: bool) -> bool needs { std.sys.Stdio, std.sys.Fs } fails { RuntimeError } {
     match (cond) {
         .Value(expr) => {
             let v = eval_expr_io(mut env, expr, line, mut pending, live_stdin)?
@@ -1460,7 +1521,7 @@ priv fn eval_cond_io(mut env: Env, cond: Cond, line: u64, kw: str, mut pending: 
     }
 }
 
-pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live_stdin: bool) needs { std.sys.Stdio } fails { RuntimeError } {
+pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live_stdin: bool) needs { std.sys.Stdio, std.sys.Fs } fails { RuntimeError } {
     if (env.returned) {
         return
     }
@@ -1475,19 +1536,18 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
             let line_out = std.text.join(parts, " ")
             write_stdout_io("$line_out\n")
         }
-        .Eli { name, typ, value, line } => {
+        .Eli { name, value, line } => {
             let val = eval_expr_io(mut env, value, line, mut pending, live_stdin)?
-            check_type_match(val, typ, name, line)?
             env.vars.insert(name.clone(), val)
         }
-        .EliIndex { name, indices, typ, value, line } => {
+        .EliIndex { name, indices, value, line } => {
             let idxs: Vec<i64> = []
             for idx_expr in indices {
                 let iv = eval_expr_io(mut env, idx_expr, line, mut pending, live_stdin)?
                 idxs.push(eval_index_val(iv, line)?)
             }
             let val = eval_expr_io(mut env, value, line, mut pending, live_stdin)?
-            apply_eli_index(mut env, name, idxs, typ, move val, line)?
+            apply_eli_index(mut env, name, idxs, move val, line)?
         }
         .Mas { target, left, right, line } => {
             let lv = eval_expr_io(mut env, left, line, mut pending, live_stdin)?
@@ -1529,7 +1589,66 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
                 let _ = eval_builtin(mut env, name, vals, line)?
                 return
             }
+            if (!env.funcs.contains(name)) {
+                if stdlib_owner(name) is .Some(lib) {
+                    if (!env.imported_libs.contains(lib)) {
+                        fail RuntimeError { line: line, message: "library '$lib' is not imported — add 'Import $lib' first" }
+                    }
+                    let vals: Vec<Value> = []
+                    for arg in args {
+                        vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
+                    }
+                    let _ = eval_stdlib(mut env, lib, name, vals, line)?
+                    return
+                }
+            }
             let _ = invoke_func_io(mut env, name, args, line, mut pending, live_stdin)?
+        }
+        .Import { name, is_file, line } => {
+            if (!is_file) {
+                if (!is_stdlib_name(name)) {
+                    fail RuntimeError { line: line, message: "unknown standard library '$name'" }
+                }
+                let _ = env.imported_libs.insert(name.clone())
+                return
+            }
+            if (!env.allow_file_imports) {
+                fail RuntimeError { line: line, message: "file imports are disabled in web sandbox" }
+            }
+            if (env.import_depth >= MAX_IMPORT_DEPTH) {
+                fail RuntimeError { line: line, message: "maximum import depth exceeded ($MAX_IMPORT_DEPTH)" }
+            }
+            let resolved = std.path.normalize(std.path.join(env.script_dir, name))
+            if (env.imported_files.contains(resolved)) {
+                fail RuntimeError { line: line, message: "circular import detected: '$resolved'" }
+            }
+            let src = std.sys.Fs.read_text(resolved) catch {
+                std.sys.IoError { .. } => fail RuntimeError { line: line, message: "failed to read imported file '$resolved'" }
+                std.Malformed { .. } => fail RuntimeError { line: line, message: "invalid UTF-8 in imported file '$resolved'" }
+            }
+            let imported_stmts = parse_program(src) catch {
+                ParseError { line: el, col, message } => {
+                    let e = ParseError { line: el, col: col, message: message }
+                    fail RuntimeError { line: line, message: "in '$resolved': ${e.format()}" }
+                }
+            }
+            let saved_dir = env.script_dir.clone()
+            let next_dir = std.path.parent(resolved) catch { NotFound { .. } => "." }
+            env.script_dir = next_dir
+            env.import_depth += 1
+            env.imported_files.insert(resolved.clone())
+            let imp_res = try {
+                for inner in imported_stmts {
+                    eval_stmt_io(mut env, inner, mut pending, live_stdin)?
+                    if (env.returned) {
+                        break
+                    }
+                }
+            }
+            env.imported_files.remove(resolved)
+            env.import_depth -= 1
+            env.script_dir = saved_dir
+            imp_res?
         }
         .Bait { kind, args, line } => {
             match (kind) {
@@ -1624,7 +1743,7 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
     }
 }
 
-pub fn eval_program_io(mut env: Env, stmts: Vec<Stmt>, mut pending: std.bytes.Bytes, live_stdin: bool) needs { std.sys.Stdio } fails { RuntimeError } {
+pub fn eval_program_io(mut env: Env, stmts: Vec<Stmt>, mut pending: std.bytes.Bytes, live_stdin: bool) needs { std.sys.Stdio, std.sys.Fs } fails { RuntimeError } {
     for stmt in stmts {
         eval_stmt_io(mut env, stmt, mut pending, live_stdin)?
         if (env.returned) {
@@ -1677,6 +1796,10 @@ priv fn format_web_json(ok: bool, exit_code: u8, stdout_lines: Vec<str>, err_msg
 }
 
 pub fn run_web_session(code: str, stdin_lines: Vec<str>, events: Vec<WebUiEvent>, seed: u64) -> str {
+    run_web_session_with_time(code, stdin_lines, events, seed, 0)
+}
+
+pub fn run_web_session_with_time(code: str, stdin_lines: Vec<str>, events: Vec<WebUiEvent>, seed: u64, now_ns: i64) -> str {
     let stmts = parse_program(code) catch {
         ParseError { line, col, message } => {
             let e = ParseError { line: line, col: col, message: message }
@@ -1686,6 +1809,8 @@ pub fn run_web_session(code: str, stdin_lines: Vec<str>, events: Vec<WebUiEvent>
     let env = Env.with_seed(seed)
     env.inputs = stdin_lines.clone()
     env.headless_ui = true
+    env.allow_file_imports = false
+    env.now_unix_ns = now_ns
     env.max_steps = DEFAULT_WEB_MAX_STEPS
     let out: Vec<str> = []
     let prog_res = try {

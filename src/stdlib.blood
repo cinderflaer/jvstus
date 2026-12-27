@@ -1,0 +1,998 @@
+namespace jvstus
+
+priv const TEXT_REPEAT_MAX_BYTES: u64 = 65536
+priv const LISTS_RANGE_MAX_ITEMS: i64 = 10000
+
+pub fn is_stdlib_name(name: str) -> bool {
+    name == "Math"
+        || name == "Text"
+        || name == "Lists"
+        || name == "Random"
+        || name == "Time"
+        || name == "Color"
+        || name == "Hash"
+        || name == "Json"
+}
+
+pub fn stdlib_owner(name: str) -> Option<str> {
+    if (name == "MathAbs" || name == "MathMin" || name == "MathMax" || name == "MathClamp"
+        || name == "MathPow" || name == "MathSqrt" || name == "MathDiv" || name == "MathMod"
+        || name == "MathSign") {
+        return .Some("Math")
+    }
+    if (name == "TextUpper" || name == "TextLower" || name == "TextTrim" || name == "TextSplit"
+        || name == "TextJoin" || name == "TextReplace" || name == "TextContains"
+        || name == "TextStartsWith" || name == "TextEndsWith" || name == "TextReverse"
+        || name == "TextRepeat") {
+        return .Some("Text")
+    }
+    if (name == "ListsReverse" || name == "ListsSlice" || name == "ListsRange"
+        || name == "ListsSum" || name == "ListsMin" || name == "ListsMax"
+        || name == "ListsSort" || name == "ListsUnique" || name == "ListsCount"
+        || name == "ListsFlat") {
+        return .Some("Lists")
+    }
+    if (name == "RandomInt" || name == "RandomBool" || name == "RandomChoice"
+        || name == "RandomShuffle" || name == "RandomSeed") {
+        return .Some("Random")
+    }
+    if (name == "TimeUnix" || name == "TimeMillis" || name == "TimeFormat") {
+        return .Some("Time")
+    }
+    if (name == "ColorRgb" || name == "ColorMix" || name == "ColorInvert" || name == "ColorRandom") {
+        return .Some("Color")
+    }
+    if (name == "HashFnv" || name == "HashHex" || name == "HashRot13"
+        || name == "HashBase64Encode" || name == "HashBase64Decode") {
+        return .Some("Hash")
+    }
+    if (name == "JsonEncode" || name == "JsonDecode") {
+        return .Some("Json")
+    }
+    .None
+}
+
+priv fn stdlib_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
+    if (args.len() != expected) {
+        let got = args.len()
+        fail RuntimeError { line: line, message: "$name() expects $expected argument(s), got $got" }
+    }
+}
+
+priv fn stdlib_int(v: Value, name: str, line: u64) -> i64 fails { RuntimeError } {
+    match (v) {
+        .Int(n) => n
+        .Str(_) => fail RuntimeError { line: line, message: "$name() expected Int, got Str" }
+        .Bool(_) => fail RuntimeError { line: line, message: "$name() expected Int, got Bool" }
+        .List(_) => fail RuntimeError { line: line, message: "$name() expected Int, got List" }
+    }
+}
+
+priv fn stdlib_str(v: Value, name: str, line: u64) -> str fails { RuntimeError } {
+    match (v) {
+        .Str(s) => s.clone()
+        .Int(_) => fail RuntimeError { line: line, message: "$name() expected Str, got Int" }
+        .Bool(_) => fail RuntimeError { line: line, message: "$name() expected Str, got Bool" }
+        .List(_) => fail RuntimeError { line: line, message: "$name() expected Str, got List" }
+    }
+}
+
+priv fn stdlib_list(v: Value, name: str, line: u64) -> Vec<Value> fails { RuntimeError } {
+    match (v) {
+        .List(items) => {
+            let out: Vec<Value> = []
+            for item in items {
+                out.push(clone_value(item))
+            }
+            out
+        }
+        .Str(_) => fail RuntimeError { line: line, message: "$name() expected List, got Str" }
+        .Int(_) => fail RuntimeError { line: line, message: "$name() expected List, got Int" }
+        .Bool(_) => fail RuntimeError { line: line, message: "$name() expected List, got Bool" }
+    }
+}
+
+// --- Math ---
+
+priv fn eval_math(name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "MathAbs") {
+        stdlib_arity(name, args, 1, line)?
+        let x = stdlib_int(args[0], name, line)?
+        if (x == std.i64.MIN) {
+            fail RuntimeError { line: line, message: "MathAbs() integer overflow on i64.MIN" }
+        }
+        return .Int(if (x < 0) { -x } else { x })
+    }
+    if (name == "MathMin") {
+        stdlib_arity(name, args, 2, line)?
+        let a = stdlib_int(args[0], name, line)?
+        let b = stdlib_int(args[1], name, line)?
+        return .Int(if (a <= b) { a } else { b })
+    }
+    if (name == "MathMax") {
+        stdlib_arity(name, args, 2, line)?
+        let a = stdlib_int(args[0], name, line)?
+        let b = stdlib_int(args[1], name, line)?
+        return .Int(if (a >= b) { a } else { b })
+    }
+    if (name == "MathClamp") {
+        stdlib_arity(name, args, 3, line)?
+        let x = stdlib_int(args[0], name, line)?
+        let lo = stdlib_int(args[1], name, line)?
+        let hi = stdlib_int(args[2], name, line)?
+        let r = if (x < lo) { lo } else if (x > hi) { hi } else { x }
+        return .Int(r)
+    }
+    if (name == "MathPow") {
+        stdlib_arity(name, args, 2, line)?
+        let base = stdlib_int(args[0], name, line)?
+        let exp = stdlib_int(args[1], name, line)?
+        if (exp < 0) {
+            fail RuntimeError { line: line, message: "MathPow() exponent must be >= 0 (got $exp)" }
+        }
+        let acc: i64 = 1
+        let cur = base
+        let e = exp
+        loop {
+            if (e == 0) {
+                break
+            }
+            if ((e & 1) == 1) {
+                acc = checked_mul_i64(acc, cur, line)?
+            }
+            e = e >> 1
+            if (e > 0) {
+                cur = checked_mul_i64(cur, cur, line)?
+            }
+        }
+        return .Int(acc)
+    }
+    if (name == "MathSqrt") {
+        stdlib_arity(name, args, 1, line)?
+        let x = stdlib_int(args[0], name, line)?
+        if (x < 0) {
+            fail RuntimeError { line: line, message: "MathSqrt() input must be >= 0 (got $x)" }
+        }
+        if (x <= 1) {
+            return .Int(x)
+        }
+        let lo: i64 = 1
+        let hi: i64 = if (x < 3037000499) { x } else { 3037000499 }
+        let ans: i64 = 1
+        loop {
+            if (lo > hi) {
+                break
+            }
+            let mid = lo + (hi - lo) / 2
+            let sq = mid * mid
+            if (sq == x) {
+                return .Int(mid)
+            } else if (sq < x) {
+                ans = mid
+                lo = mid + 1
+            } else {
+                hi = mid - 1
+            }
+        }
+        return .Int(ans)
+    }
+    if (name == "MathDiv") {
+        stdlib_arity(name, args, 2, line)?
+        let a = stdlib_int(args[0], name, line)?
+        let b = stdlib_int(args[1], name, line)?
+        if (b == 0) {
+            fail RuntimeError { line: line, message: "MathDiv() division by zero" }
+        }
+        if (a == std.i64.MIN && b == -1) {
+            fail RuntimeError { line: line, message: "MathDiv() integer overflow" }
+        }
+        return .Int(a / b)
+    }
+    if (name == "MathMod") {
+        stdlib_arity(name, args, 2, line)?
+        let a = stdlib_int(args[0], name, line)?
+        let b = stdlib_int(args[1], name, line)?
+        if (b == 0) {
+            fail RuntimeError { line: line, message: "MathMod() division by zero" }
+        }
+        if (a == std.i64.MIN && b == -1) {
+            fail RuntimeError { line: line, message: "MathMod() integer overflow" }
+        }
+        return .Int(a % b)
+    }
+    if (name == "MathSign") {
+        stdlib_arity(name, args, 1, line)?
+        let x = stdlib_int(args[0], name, line)?
+        return .Int(if (x > 0) { 1 } else if (x < 0) { -1 } else { 0 })
+    }
+    fail RuntimeError { line: line, message: "unknown Math function '$name'" }
+}
+
+// --- Text ---
+
+priv fn text_change_case(s: str, to_upper: bool) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let pos: u64 = 0
+    let n = s.len()
+    loop {
+        if (pos >= n) {
+            break
+        }
+        let d = std.text.decode_char(s, pos)
+        let cp = d.c
+        if (to_upper) {
+            if (cp >= 97 && cp <= 122) {
+                out.push_byte((cp - 32).to_u8())
+            } else if (cp == 228) {
+                out.push_str("Ä")
+            } else if (cp == 246) {
+                out.push_str("Ö")
+            } else if (cp == 252) {
+                out.push_str("Ü")
+            } else {
+                out.push_str(s[pos..(pos + d.len)])
+            }
+        } else {
+            if (cp >= 65 && cp <= 90) {
+                out.push_byte((cp + 32).to_u8())
+            } else if (cp == 196) {
+                out.push_str("ä")
+            } else if (cp == 214) {
+                out.push_str("ö")
+            } else if (cp == 220) {
+                out.push_str("ü")
+            } else {
+                out.push_str(s[pos..(pos + d.len)])
+            }
+        }
+        pos += d.len
+    }
+    out.to_str() catch { std.Malformed { .. } => s.clone() }
+}
+
+priv fn eval_text(name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "TextUpper") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        return .Str(text_change_case(s, true))
+    }
+    if (name == "TextLower") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        return .Str(text_change_case(s, false))
+    }
+    if (name == "TextTrim") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        return .Str(s.trim())
+    }
+    if (name == "TextSplit") {
+        stdlib_arity(name, args, 2, line)?
+        let s = stdlib_str(args[0], name, line)?
+        let sep = stdlib_str(args[1], name, line)?
+        let out: Vec<Value> = []
+        if (sep.len() == 0) {
+            let pos: u64 = 0
+            loop {
+                if (pos >= s.len()) {
+                    break
+                }
+                let d = std.text.decode_char(s, pos)
+                out.push(.Str(s[pos..(pos + d.len)].clone()))
+                pos += d.len
+            }
+        } else {
+            let parts = s.split(sep)
+            for p in parts {
+                out.push(.Str(p.clone()))
+            }
+        }
+        return .List(out)
+    }
+    if (name == "TextJoin") {
+        stdlib_arity(name, args, 2, line)?
+        let items = stdlib_list(args[0], name, line)?
+        let sep = stdlib_str(args[1], name, line)?
+        let parts: Vec<str> = []
+        for item in items {
+            parts.push(item.display())
+        }
+        return .Str(std.text.join(parts, sep))
+    }
+    if (name == "TextReplace") {
+        stdlib_arity(name, args, 3, line)?
+        let s = stdlib_str(args[0], name, line)?
+        let old = stdlib_str(args[1], name, line)?
+        let repl = stdlib_str(args[2], name, line)?
+        return .Str(s.replace(old, repl))
+    }
+    if (name == "TextContains") {
+        stdlib_arity(name, args, 2, line)?
+        let s = stdlib_str(args[0], name, line)?
+        let sub = stdlib_str(args[1], name, line)?
+        return .Bool(s.contains(sub))
+    }
+    if (name == "TextStartsWith") {
+        stdlib_arity(name, args, 2, line)?
+        let s = stdlib_str(args[0], name, line)?
+        let p = stdlib_str(args[1], name, line)?
+        return .Bool(s.starts_with(p))
+    }
+    if (name == "TextEndsWith") {
+        stdlib_arity(name, args, 2, line)?
+        let s = stdlib_str(args[0], name, line)?
+        let suf = stdlib_str(args[1], name, line)?
+        return .Bool(s.ends_with(suf))
+    }
+    if (name == "TextReverse") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        let chars: Vec<str> = []
+        let pos: u64 = 0
+        loop {
+            if (pos >= s.len()) {
+                break
+            }
+            let d = std.text.decode_char(s, pos)
+            chars.push(s[pos..(pos + d.len)].clone())
+            pos += d.len
+        }
+        let out = ""
+        let i = chars.len()
+        loop {
+            if (i == 0) {
+                break
+            }
+            i -= 1
+            out.push(chars[i])
+        }
+        return .Str(out)
+    }
+    if (name == "TextRepeat") {
+        stdlib_arity(name, args, 2, line)?
+        let s = stdlib_str(args[0], name, line)?
+        let n = stdlib_int(args[1], name, line)?
+        if (n < 0) {
+            fail RuntimeError { line: line, message: "TextRepeat() count must be >= 0 (got $n)" }
+        }
+        let count = n.to_u64()
+        if (s.len() > 0 && count > TEXT_REPEAT_MAX_BYTES / s.len()) {
+            fail RuntimeError { line: line, message: "TextRepeat() output exceeds $TEXT_REPEAT_MAX_BYTES byte limit" }
+        }
+        let out = ""
+        for _ in 0..count {
+            out.push(s)
+        }
+        return .Str(out)
+    }
+    fail RuntimeError { line: line, message: "unknown Text function '$name'" }
+}
+
+// --- Lists ---
+
+priv fn compare_str_lex(a: str, b: str) -> Ordering {
+    let min_len = if (a.len() < b.len()) { a.len() } else { b.len() }
+    for i in 0..min_len {
+        if (a.byte(i) < b.byte(i)) {
+            return .Less
+        }
+        if (a.byte(i) > b.byte(i)) {
+            return .Greater
+        }
+    }
+    if (a.len() < b.len()) {
+        .Less
+    } else if (a.len() > b.len()) {
+        .Greater
+    } else {
+        .Equal
+    }
+}
+
+priv fn eval_lists(name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "ListsReverse") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        let out: Vec<Value> = []
+        let i = items.len()
+        loop {
+            if (i == 0) {
+                break
+            }
+            i -= 1
+            out.push(clone_value(items[i]))
+        }
+        return .List(out)
+    }
+    if (name == "ListsSlice") {
+        stdlib_arity(name, args, 3, line)?
+        let items = stdlib_list(args[0], name, line)?
+        let start_i = stdlib_int(args[1], name, line)?
+        let end_i = stdlib_int(args[2], name, line)?
+        if (start_i < 1) {
+            fail RuntimeError { line: line, message: "ListsSlice() start index must be >= 1" }
+        }
+        let len_i = items.len().to_i64()
+        let out: Vec<Value> = []
+        if (end_i < start_i || start_i > len_i) {
+            return .List(out)
+        }
+        let hi = if (end_i > len_i) { len_i } else { end_i }
+        for i in (start_i - 1)..hi {
+            out.push(clone_value(items[i.to_u64()]))
+        }
+        return .List(out)
+    }
+    if (name == "ListsRange") {
+        stdlib_arity(name, args, 2, line)?
+        let start_i = stdlib_int(args[0], name, line)?
+        let end_i = stdlib_int(args[1], name, line)?
+        let out: Vec<Value> = []
+        if (end_i < start_i) {
+            return .List(out)
+        }
+        let span = checked_add_i64(end_i, -start_i, line)?
+        if (span >= LISTS_RANGE_MAX_ITEMS) {
+            fail RuntimeError { line: line, message: "ListsRange() exceeds $LISTS_RANGE_MAX_ITEMS item limit" }
+        }
+        let cur = start_i
+        loop {
+            out.push(.Int(cur))
+            if (cur == end_i) {
+                break
+            }
+            cur += 1
+        }
+        return .List(out)
+    }
+    if (name == "ListsSum") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        let acc: i64 = 0
+        for item in items {
+            let n = stdlib_int(item, name, line)?
+            acc = checked_add_i64(acc, n, line)?
+        }
+        return .Int(acc)
+    }
+    if (name == "ListsMin") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        if (items.len() == 0) {
+            fail RuntimeError { line: line, message: "ListsMin() called on empty list" }
+        }
+        let best = stdlib_int(items[0], name, line)?
+        for i in 1..items.len() {
+            let v = stdlib_int(items[i], name, line)?
+            if (v < best) {
+                best = v
+            }
+        }
+        return .Int(best)
+    }
+    if (name == "ListsMax") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        if (items.len() == 0) {
+            fail RuntimeError { line: line, message: "ListsMax() called on empty list" }
+        }
+        let best = stdlib_int(items[0], name, line)?
+        for i in 1..items.len() {
+            let v = stdlib_int(items[i], name, line)?
+            if (v > best) {
+                best = v
+            }
+        }
+        return .Int(best)
+    }
+    if (name == "ListsSort") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        if (items.len() <= 1) {
+            return .List(items)
+        }
+        let first_is_int = items[0] is .Int(_)
+        let first_is_str = items[0] is .Str(_)
+        if (!first_is_int && !first_is_str) {
+            fail RuntimeError { line: line, message: "ListsSort() only supports homogeneous Int or Str lists" }
+        }
+        if (first_is_int) {
+            let ints: Vec<i64> = []
+            for item in items {
+                ints.push(stdlib_int(item, name, line)?)
+            }
+            ints.sort()
+            let out: Vec<Value> = []
+            for n in ints {
+                out.push(.Int(n))
+            }
+            return .List(out)
+        }
+        let strs: Vec<str> = []
+        for item in items {
+            strs.push(stdlib_str(item, name, line)?)
+        }
+        strs.sort_by { a, b => compare_str_lex(a, b) }
+        let out: Vec<Value> = []
+        for s in strs {
+            out.push(.Str(s.clone()))
+        }
+        return .List(out)
+    }
+    if (name == "ListsUnique") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        let out: Vec<Value> = []
+        for item in items {
+            let seen = for prev in out {
+                if (prev == item) {
+                    break true
+                }
+            } else {
+                false
+            }
+            if (!seen) {
+                out.push(clone_value(item))
+            }
+        }
+        return .List(out)
+    }
+    if (name == "ListsCount") {
+        stdlib_arity(name, args, 2, line)?
+        let items = stdlib_list(args[0], name, line)?
+        let needle = args[1]
+        let count: i64 = 0
+        for item in items {
+            if (item == needle) {
+                count += 1
+            }
+        }
+        return .Int(count)
+    }
+    if (name == "ListsFlat") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        let out: Vec<Value> = []
+        for item in items {
+            match (item) {
+                .List(sub) => {
+                    for x in sub {
+                        out.push(clone_value(x))
+                    }
+                }
+                .Str(s) => out.push(.Str(s.clone()))
+                .Int(n) => out.push(.Int(n))
+                .Bool(b) => out.push(.Bool(b))
+            }
+        }
+        return .List(out)
+    }
+    fail RuntimeError { line: line, message: "unknown Lists function '$name'" }
+}
+
+// --- Random ---
+
+priv fn eval_random(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "RandomInt") {
+        stdlib_arity(name, args, 2, line)?
+        let a = stdlib_int(args[0], name, line)?
+        let b = stdlib_int(args[1], name, line)?
+        return .Int(pick_random(mut env, a, b))
+    }
+    if (name == "RandomBool") {
+        stdlib_arity(name, args, 0, line)?
+        return .Bool((next_rand_u64(mut env) & 1) == 1)
+    }
+    if (name == "RandomChoice") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        if (items.len() == 0) {
+            fail RuntimeError { line: line, message: "RandomChoice() called on empty list" }
+        }
+        let idx = next_rand_u64(mut env) % items.len()
+        return clone_value(items[idx])
+    }
+    if (name == "RandomShuffle") {
+        stdlib_arity(name, args, 1, line)?
+        let items = stdlib_list(args[0], name, line)?
+        let n = items.len()
+        if (n > 1) {
+            let i = n - 1
+            loop {
+                let j = next_rand_u64(mut env) % (i + 1)
+                let tmp = clone_value(items[i])
+                items[i] = clone_value(items[j])
+                items[j] = tmp
+                if (i == 1) {
+                    break
+                }
+                i -= 1
+            }
+        }
+        return .List(items)
+    }
+    if (name == "RandomSeed") {
+        stdlib_arity(name, args, 1, line)?
+        let n = stdlib_int(args[0], name, line)?
+        env.rng_state = if (n == 0) { DEFAULT_RNG_SEED } else { n.to_u64() }
+        return .Int(n)
+    }
+    fail RuntimeError { line: line, message: "unknown Random function '$name'" }
+}
+
+// --- Time ---
+
+priv fn pad2(n: i64) -> str {
+    if (n < 10) { "0$n" } else { "$n" }
+}
+
+priv fn pad4(n: i64) -> str {
+    if (n < 10) { "000$n" } else if (n < 100) { "00$n" } else if (n < 1000) { "0$n" } else { "$n" }
+}
+
+priv fn format_unix_utc(secs: i64) -> str {
+    let days = secs / 86400
+    let sod = secs % 86400
+    if (sod < 0) {
+        sod += 86400
+        days -= 1
+    }
+    let hour = sod / 3600
+    let min = (sod % 3600) / 60
+    let sec = sod % 60
+    // Howard Hinnant civil-from-days algorithm
+    let z = days + 719468
+    let era = if (z >= 0) { z / 146097 } else { (z - 146096) / 146097 }
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if (mp < 10) { mp + 3 } else { mp - 9 }
+    let year = if (m <= 2) { y + 1 } else { y }
+    "${pad4(year)}-${pad2(m)}-${pad2(d)} ${pad2(hour)}:${pad2(min)}:${pad2(sec)}"
+}
+
+priv fn eval_time(env: Env, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "TimeUnix") {
+        stdlib_arity(name, args, 0, line)?
+        return .Int(env.now_unix_ns / 1000000000)
+    }
+    if (name == "TimeMillis") {
+        stdlib_arity(name, args, 0, line)?
+        return .Int(env.now_unix_ns / 1000000)
+    }
+    if (name == "TimeFormat") {
+        stdlib_arity(name, args, 1, line)?
+        let secs = stdlib_int(args[0], name, line)?
+        return .Str(format_unix_utc(secs))
+    }
+    fail RuntimeError { line: line, message: "unknown Time function '$name'" }
+}
+
+// --- Color ---
+
+priv fn clamp_byte(n: i64) -> u8 {
+    if (n < 0) { 0 } else if (n > 255) { 255 } else { n.to_u8() }
+}
+
+priv fn hex_digit(v: u8) -> u8 {
+    if (v < 10) { 48 + v } else { 65 + (v - 10) }
+}
+
+priv fn format_hex_rgb(r: u8, g: u8, b: u8) -> str {
+    let buf = std.bytes.Bytes.with_capacity(7)
+    buf.push_byte('#')
+    buf.push_byte(hex_digit((r >> 4) & 0xF))
+    buf.push_byte(hex_digit(r & 0xF))
+    buf.push_byte(hex_digit((g >> 4) & 0xF))
+    buf.push_byte(hex_digit(g & 0xF))
+    buf.push_byte(hex_digit((b >> 4) & 0xF))
+    buf.push_byte(hex_digit(b & 0xF))
+    buf.to_str() catch { std.Malformed { .. } => "#000000" }
+}
+
+priv fn eval_color(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "ColorRgb") {
+        stdlib_arity(name, args, 3, line)?
+        let r = clamp_byte(stdlib_int(args[0], name, line)?)
+        let g = clamp_byte(stdlib_int(args[1], name, line)?)
+        let b = clamp_byte(stdlib_int(args[2], name, line)?)
+        return .Str(format_hex_rgb(r, g, b))
+    }
+    if (name == "ColorMix") {
+        stdlib_arity(name, args, 3, line)?
+        let h1 = stdlib_str(args[0], name, line)?
+        let h2 = stdlib_str(args[1], name, line)?
+        let pct_i = stdlib_int(args[2], name, line)?
+        let pct = if (pct_i < 0) { 0 } else if (pct_i > 100) { 100 } else { pct_i }
+        let .Some(c1) = Color.from_hex(h1) else {
+            fail RuntimeError { line: line, message: "ColorMix() invalid hex color '$h1'" }
+        }
+        let .Some(c2) = Color.from_hex(h2) else {
+            fail RuntimeError { line: line, message: "ColorMix() invalid hex color '$h2'" }
+        }
+        let r1 = ((c1.argb >> 16) & 0xFF).to_i64()
+        let g1 = ((c1.argb >> 8) & 0xFF).to_i64()
+        let b1 = (c1.argb & 0xFF).to_i64()
+        let r2 = ((c2.argb >> 16) & 0xFF).to_i64()
+        let g2 = ((c2.argb >> 8) & 0xFF).to_i64()
+        let b2 = (c2.argb & 0xFF).to_i64()
+        let r = ((r1 * (100 - pct) + r2 * pct) / 100).to_u8()
+        let g = ((g1 * (100 - pct) + g2 * pct) / 100).to_u8()
+        let b = ((b1 * (100 - pct) + b2 * pct) / 100).to_u8()
+        return .Str(format_hex_rgb(r, g, b))
+    }
+    if (name == "ColorInvert") {
+        stdlib_arity(name, args, 1, line)?
+        let h = stdlib_str(args[0], name, line)?
+        let .Some(c) = Color.from_hex(h) else {
+            fail RuntimeError { line: line, message: "ColorInvert() invalid hex color '$h'" }
+        }
+        let r = (255 - ((c.argb >> 16) & 0xFF)).to_u8()
+        let g = (255 - ((c.argb >> 8) & 0xFF)).to_u8()
+        let b = (255 - (c.argb & 0xFF)).to_u8()
+        return .Str(format_hex_rgb(r, g, b))
+    }
+    if (name == "ColorRandom") {
+        stdlib_arity(name, args, 0, line)?
+        let r = (next_rand_u64(mut env) & 0xFF).to_u8()
+        let g = (next_rand_u64(mut env) & 0xFF).to_u8()
+        let b = (next_rand_u64(mut env) & 0xFF).to_u8()
+        return .Str(format_hex_rgb(r, g, b))
+    }
+    fail RuntimeError { line: line, message: "unknown Color function '$name'" }
+}
+
+// --- Hash ---
+
+@overflow(wrap)
+priv fn fnv1a_64(s: str) -> u64 {
+    let h: u64 = 0xcbf29ce484222325
+    for i in 0..s.len() {
+        h ^= s.byte(i).to_u64()
+        h *= 0x100000001b3
+    }
+    h
+}
+
+priv fn u64_to_hex_lower(v: u64) -> str {
+    let buf = std.bytes.Bytes.with_capacity(16)
+    let i: u64 = 16
+    loop {
+        if (i == 0) {
+            break
+        }
+        i -= 1
+        let nib = ((v >> (i * 4)) & 0xF).to_u8()
+        let ch: u8 = if (nib < 10) { 48 + nib } else { 97 + (nib - 10) }
+        buf.push_byte(ch)
+    }
+    buf.to_str() catch { std.Malformed { .. } => "0000000000000000" }
+}
+
+priv fn rot13_str(s: str) -> str {
+    let buf = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b >= 65 && b <= 90) {
+            buf.push_byte(65 + ((b - 65 + 13) % 26))
+        } else if (b >= 97 && b <= 122) {
+            buf.push_byte(97 + ((b - 97 + 13) % 26))
+        } else {
+            buf.push_byte(b)
+        }
+    }
+    buf.to_str() catch { std.Malformed { .. } => s.clone() }
+}
+
+priv fn b64_encode(s: str) -> str {
+    let alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(((n + 2) / 3) * 4)
+    let i: u64 = 0
+    loop {
+        if (i >= n) {
+            break
+        }
+        let b0 = s.byte(i).to_u32()
+        let b1: u32 = if (i + 1 < n) { s.byte(i + 1).to_u32() } else { 0 }
+        let b2: u32 = if (i + 2 < n) { s.byte(i + 2).to_u32() } else { 0 }
+        let triple = (b0 << 16) | (b1 << 8) | b2
+        out.push_byte(alpha.byte(((triple >> 18) & 0x3F).to_u64()))
+        out.push_byte(alpha.byte(((triple >> 12) & 0x3F).to_u64()))
+        if (i + 1 < n) {
+            out.push_byte(alpha.byte(((triple >> 6) & 0x3F).to_u64()))
+        } else {
+            out.push_byte('=')
+        }
+        if (i + 2 < n) {
+            out.push_byte(alpha.byte((triple & 0x3F).to_u64()))
+        } else {
+            out.push_byte('=')
+        }
+        i += 3
+    }
+    out.to_str() catch { std.Malformed { .. } => "" }
+}
+
+priv fn b64_val(b: u8) -> Option<u32> {
+    if (b >= 65 && b <= 90) { return .Some((b - 65).to_u32()) }
+    if (b >= 97 && b <= 122) { return .Some((b - 97 + 26).to_u32()) }
+    if (b >= 48 && b <= 57) { return .Some((b - 48 + 52).to_u32()) }
+    if (b == '+') { return .Some(62) }
+    if (b == '/') { return .Some(63) }
+    .None
+}
+
+priv fn b64_decode(s: str, line: u64) -> str fails { RuntimeError } {
+    let n = s.len()
+    if (n % 4 != 0) {
+        fail RuntimeError { line: line, message: "HashBase64Decode() invalid base64 length" }
+    }
+    let out = std.bytes.Bytes.with_capacity((n / 4) * 3)
+    let i: u64 = 0
+    loop {
+        if (i >= n) {
+            break
+        }
+        let c0 = s.byte(i)
+        let c1 = s.byte(i + 1)
+        let c2 = s.byte(i + 2)
+        let c3 = s.byte(i + 3)
+        let .Some(v0) = b64_val(c0) else {
+            fail RuntimeError { line: line, message: "HashBase64Decode() invalid base64 character" }
+        }
+        let .Some(v1) = b64_val(c1) else {
+            fail RuntimeError { line: line, message: "HashBase64Decode() invalid base64 character" }
+        }
+        let pad2 = c2 == '='
+        let pad3 = c3 == '='
+        let v2: u32 = if (pad2) {
+            0
+        } else {
+            let .Some(x) = b64_val(c2) else {
+                fail RuntimeError { line: line, message: "HashBase64Decode() invalid base64 character" }
+            }
+            x
+        }
+        let v3: u32 = if (pad3) {
+            0
+        } else {
+            let .Some(x) = b64_val(c3) else {
+                fail RuntimeError { line: line, message: "HashBase64Decode() invalid base64 character" }
+            }
+            x
+        }
+        let triple = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
+        out.push_byte(((triple >> 16) & 0xFF).to_u8())
+        if (!pad2) {
+            out.push_byte(((triple >> 8) & 0xFF).to_u8())
+        }
+        if (!pad3) {
+            out.push_byte((triple & 0xFF).to_u8())
+        }
+        i += 4
+    }
+    let decoded = out.to_str() catch {
+        std.Malformed { .. } => fail RuntimeError { line: line, message: "HashBase64Decode() result is not valid UTF-8" }
+    }
+    decoded
+}
+
+priv fn eval_hash(name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "HashFnv") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        return .Int(fnv1a_64(s).to_i64())
+    }
+    if (name == "HashHex") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        return .Str(u64_to_hex_lower(fnv1a_64(s)))
+    }
+    if (name == "HashRot13") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        return .Str(rot13_str(s))
+    }
+    if (name == "HashBase64Encode") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        return .Str(b64_encode(s))
+    }
+    if (name == "HashBase64Decode") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        return .Str(b64_decode(s, line)?)
+    }
+    fail RuntimeError { line: line, message: "unknown Hash function '$name'" }
+}
+
+// --- Json ---
+
+priv fn value_to_json(v: Value) -> str {
+    match (v) {
+        .Str(s) => std.json.encode(s)
+        .Int(n) => "$n"
+        .Bool(b) => if (b) { "true" } else { "false" }
+        .List(items) => {
+            let parts: Vec<str> = []
+            for item in items {
+                parts.push(value_to_json(item))
+            }
+            let inner = std.text.join(parts, ",")
+            "[$inner]"
+        }
+    }
+}
+
+priv fn cursor_to_value(c: std.json.Cursor, line: u64) -> Value fails { RuntimeError } {
+    let k = c.kind() catch {
+        std.json.Bad { .. } => fail RuntimeError { line: line, message: "JsonDecode() invalid JSON" }
+    }
+    match (k) {
+        .Str => {
+            let s = c.as_str() catch {
+                std.json.Bad { .. } => fail RuntimeError { line: line, message: "JsonDecode() invalid JSON string" }
+            }
+            .Str(s)
+        }
+        .Number => {
+            let n = c.as_i64() catch {
+                std.json.Bad { .. } => fail RuntimeError { line: line, message: "JsonDecode() only integer numbers are supported" }
+            }
+            .Int(n)
+        }
+        .Bool => {
+            let b = c.as_bool() catch {
+                std.json.Bad { .. } => fail RuntimeError { line: line, message: "JsonDecode() invalid JSON boolean" }
+            }
+            .Bool(b)
+        }
+        .Array => {
+            let arr = c
+            let out: Vec<Value> = []
+            loop {
+                let elem = arr.next_elem() catch {
+                    std.json.Bad { .. } => fail RuntimeError { line: line, message: "JsonDecode() invalid JSON array" }
+                }
+                let .Some(item) = elem else {
+                    break
+                }
+                out.push(cursor_to_value(item, line)?)
+            }
+            .List(out)
+        }
+        .Object => fail RuntimeError { line: line, message: "JsonDecode() JSON objects are not supported" }
+        .Null => fail RuntimeError { line: line, message: "JsonDecode() JSON null is not supported" }
+    }
+}
+
+priv fn eval_json(name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "JsonEncode") {
+        stdlib_arity(name, args, 1, line)?
+        return .Str(value_to_json(args[0]))
+    }
+    if (name == "JsonDecode") {
+        stdlib_arity(name, args, 1, line)?
+        let s = stdlib_str(args[0], name, line)?
+        let bytes = std.bytes.of_str(s)
+        let cur = std.json.Cursor.new(bytes.view_of())
+        return cursor_to_value(cur, line)?
+    }
+    fail RuntimeError { line: line, message: "unknown Json function '$name'" }
+}
+
+pub fn eval_stdlib(mut env: Env, lib: str, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (lib == "Math") { return eval_math(name, args, line)? }
+    if (lib == "Text") { return eval_text(name, args, line)? }
+    if (lib == "Lists") { return eval_lists(name, args, line)? }
+    if (lib == "Random") { return eval_random(mut env, name, args, line)? }
+    if (lib == "Time") { return eval_time(env, name, args, line)? }
+    if (lib == "Color") { return eval_color(mut env, name, args, line)? }
+    if (lib == "Hash") { return eval_hash(name, args, line)? }
+    if (lib == "Json") { return eval_json(name, args, line)? }
+    fail RuntimeError { line: line, message: "unknown standard library '$lib'" }
+}

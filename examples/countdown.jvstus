@@ -1,7 +1,7 @@
 #!/usr/bin/env jvstus
-# Countdown und Rechenbeispiel (jvstus v0.5 PascalCase)
-Eli n: Int, 5
-Eli total: Int, 0
+# Countdown and arithmetic example (jvstus v0.6)
+Eli n, 5
+Eli total, 0
 
 Veganos n, >, 0
   Bob "Countdown:", n
@@ -14,26 +14,26 @@ Fall doubled, >=, 30
   Bob "Start!", "Summe:", total, "Doppelt:", doubled
 Efraumas
 
-# Repeat-N Schleife
-Eli label: Str, "ja"
+# Repeat-N loop
+Eli label, "ja"
 Mas label, "!"
 Veganos 2
   Bob "Repeat:", label
 Efraumas
 
-# Scratch-style Repeat-100 Schleife
-Eli sum100: Int, 0
+# Scratch-style Repeat-100 loop
+Eli sum100, 0
 Veganos 100
   Mas sum100, 1
 Efraumas
 Bob "100x:", sum100
 
-# Scratch-style Forever Schleife (beendet mit Veg)
-Eli tries: Int, 0
+# Scratch-style Forever loop (exited with Veg)
+Eli tries, 0
 Veganos
   Mas tries, 1
   Fall tries, ==, 2
-    Bob "Forever gestoppt bei:", tries
+    Bob "Forever stopped at:", tries
     Veg 0
   Efraumas
 Efraumas

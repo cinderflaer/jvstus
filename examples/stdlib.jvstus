@@ -1,0 +1,24 @@
+#!/usr/bin/env jvstus
+# Standard Library Showcase (jvstus v0.6)
+Import Math
+Import Text
+Import Lists
+Import Random
+Import Time
+Import Color
+Import Hash
+Import Json
+
+Bob "Math:", MathPow(2, 8), MathSqrt(81), MathClamp(15, 0, 10)
+Bob "Text:", TextUpper("äpfel"), TextReverse("jvstus")
+Eli nums, ListsRange(1, 5)
+Bob "Lists:", nums, "Sum:", ListsSum(nums), "Rev:", ListsReverse(nums)
+RandomSeed(42)
+Bob "Random:", RandomInt(1, 6), RandomChoice(["A", "B", "C"])
+Eli now, TimeUnix()
+Bob "Time:", TimeFormat(0), "Now:", now
+Bob "Color:", ColorMix("#181715", "#D97757", 50), ColorInvert("#000000")
+Bob "Hash:", HashHex("jvstus"), HashBase64Decode(HashBase64Encode("hallo"))
+Eli encoded, JsonEncode([1, "two", True])
+Bob "Json:", encoded, JsonDecode(encoded)
+Veg 0

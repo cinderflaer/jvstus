@@ -1,11 +1,12 @@
 #!/usr/bin/env jvstus
-# jvstus Beispielprogramm (Strict PascalCase v0.5)
-// Variablen definieren (typisiert und untypisiert)
-Eli name: Str, "Welt"
-Eli count: Int, 42
-Eli aktiv: Bool, True
+# jvstus Example (v0.6 — Automatic Types)
+// Define variables without any type annotations
+Eli name, "Welt"
+Eli count, 42
+Eli aktiv, True
 Eli gruss, "Hallo"
 
-# Ausgabe mit Bob
+# Print with Bob
 Bob gruss, name
 Bob "Zahl:", count, "Aktiv:", aktiv
+Bob "Types:", TypeOf(name), TypeOf(count), TypeOf(aktiv)

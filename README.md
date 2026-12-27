@@ -4,20 +4,21 @@
 
 A minimal, line-based esoteric programming language implemented in **Blood 0.0.25** and built inside a reproducible **Vsection** workspace.
 
-## Strict PascalCase Syntax (v0.5)
+## Strict PascalCase Syntax (v0.6)
 
-- **Strict PascalCase** for all keywords, types, booleans, `Bait` kinds, `Ui` subcommands, and builtins. Lowercase forms are rejected with `ParseError`/`RuntimeError`.
+- **Automatic types:** No manual `: Int` / `: Str` annotations! Every variable, layer slot, and function parameter figures out its own type (`TypeOf(x)` returns `"Str"`, `"Int"`, `"Bool"`, or `"List"`).
+- **Strict PascalCase** for all 13 keywords, booleans, `Bait` kinds, `Peter` subcommands, builtins, and standard libraries. Lowercase forms are rejected with `ParseError`/`RuntimeError`.
 - One statement per line (`\n` or `\r\n`). Blank lines and full-line comments starting with `#` or `//` are ignored.
 - Space separates the command from its arguments; commas separate multiple arguments (commas inside quotes, parentheses, or brackets are preserved).
 - Expressions: double-quoted `"..."` or single-quoted `'...'` strings (escapes: `\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers (`0`, `42`, `-7`), booleans (`True`, `False`), list literals (`[...]`), and variable identifiers (`[A-Za-z_][A-Za-z0-9_]*`).
 - Comparison operators in `Fall` / `Veganos`: `==`, `!=`, `<`, `<=`, `>`, `>=`.
 
-### Keywords (v0.5)
+### Keywords (v0.6)
 
 | Command | Description |
 |---|---|
 | `Bob <expr>[, <expr>...]` | Print one or more expressions joined by spaces with a trailing newline. |
-| `Eli <name>[: <type>], <expr>` | Define or update a variable. Optional types: `Str`, `Int`, `Bool`, `List`, `Any`. |
+| `Eli <name>, <expr>` | Define or update a variable (types are automatic). |
 | `Eli <list>[<i>]..., <expr>` | Write to a 1-based layer/column slot (e.g. `regal[23]`, `welt[23][4]`; auto-grows up to `100_000`). |
 | `Mas <var>, <rhs>` / `Mas <dst>, <a>, <b>` | Add integers (use negative values to subtract; overflow-checked), concatenate strings, or append/concatenate lists. |
 | `Veg [<expr>]` | Return / exit. An integer in `0..=255` sets the process exit code; the REPL prints `=> <val>`. |
@@ -26,19 +27,31 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 | `Veganos [<cond>]` ... `Efraumas` | Scratch-style loop: forever (`Veganos`), repeat-N (`Veganos 100`), or while (`Bool` / comparison). Exit with `Veg`. |
 | `Efraumas` | Close the innermost `Fall`, `Veganos`, or `NeuerFall` block. |
 | `Tom <name>[, <prompt>]` | Read one line from stdin into a variable (optional prompt printed without a newline). |
-| `NeuerFall <name>[, <param>[: <type>]...]` ... `Efraumas` | Define a function (call as `name(a, b)` or `name a, b`; return with `Veg`). |
+| `NeuerFall <name>[, <param>...]` ... `Efraumas` | Define a function (call as `name(a, b)` or `name a, b`; return with `Veg`). |
 | `Bait Rage[, <msg>...]` | Crash immediately with a `RuntimeError` (exit code `1`; REPL stays open). |
-| `Peter <Action>[, <expr>...]` | Build and run a pure-Blood native Wayland UI (or live web preview via `--web-json`). |
+| `Peter <Action>[, <expr>...]` | Build and run a pure-Blood native Wayland/Win32 UI (or live web preview via `--web-json`). |
+| `Import <Lib>` / `Import "<file>"` | Import a built-in standard library or a local `.jvstus` script (file imports are disabled in `--web-json`). |
+
+### Standard Libraries (`Import <Lib>`)
+
+- **`Math`**: `MathAbs`, `MathMin`, `MathMax`, `MathClamp`, `MathPow`, `MathSqrt`, `MathDiv`, `MathMod`, `MathSign`
+- **`Text`**: `TextUpper`, `TextLower`, `TextTrim`, `TextSplit`, `TextJoin`, `TextReplace`, `TextContains`, `TextStartsWith`, `TextEndsWith`, `TextReverse`, `TextRepeat`
+- **`Lists`**: `ListsReverse`, `ListsSlice`, `ListsRange`, `ListsSum`, `ListsMin`, `ListsMax`, `ListsSort`, `ListsUnique`, `ListsCount`, `ListsFlat`
+- **`Random`**: `RandomInt`, `RandomBool`, `RandomChoice`, `RandomShuffle`, `RandomSeed`
+- **`Time`**: `TimeUnix`, `TimeMillis`, `TimeFormat`
+- **`Color`**: `ColorRgb`, `ColorMix`, `ColorInvert`, `ColorRandom`
+- **`Hash`**: `HashFnv`, `HashHex`, `HashRot13`, `HashBase64Encode`, `HashBase64Decode`
+- **`Json`**: `JsonEncode`, `JsonDecode`
 
 ### Lists, 1-Based Layers & Builtins
 
-- Lists use `[...]` literals (`Eli regal: List, []`, `Eli xs: List, [10, 20, 30]`).
+- Lists use `[...]` literals (`Eli regal, []`, `Eli xs, [10, 20, 30]`).
 - Indexing is **1-based** like Scratch (`regal[23]`, `welt[23][4]`, `"Äpfel"[1]`): unwritten slots return `""`, indexes `< 1` fail, and writes auto-grow up to `100_000` (auto-promoting empty intermediate slots to nested lists).
-- Builtin Scratch reporter functions (shadowable by `NeuerFall`): `Len(x)`, `Has(list, v)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(list, i)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `PeterVal(id)`.
+- Builtin reporters (shadowable by `NeuerFall`): `Len(x)`, `Has(list, v)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(list, i)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `PeterVal(id)`, `TypeOf(x)`.
 
-### Native UI (`Peter`) Actions (Pure Blood + Wayland)
+### Native UI (`Peter`) Actions (Pure Blood + Wayland / Win32)
 
-Zero `.c` files: uses a pure-Blood software framebuffer + bitmap font + native Linux Wayland SHM client.
+Zero `.c` files: uses a pure-Blood software framebuffer + bitmap font + native Linux Wayland SHM / Windows Win32 GDI client.
 
 - Window & layout: `Peter Window, title, w, h[, "Dark"|"Light"]`, `Peter Show`, `Peter Close`
 - Widgets: `Peter Title, id, text`, `Peter Text, id, expr`, `Peter Button, id, label, handler`, `Peter Input, id, label, initial, handler`, `Peter Toggle, id, label, checked, handler`, `Peter Slider, id, label, val, min, max, handler`, `Peter Progress, id, val, max`, `Peter Badge, id, text[, tone]`, `Peter List, id, list_expr`
@@ -46,10 +59,11 @@ Zero `.c` files: uses a pure-Blood software framebuffer + bitmap font + native L
 - Updates: `Peter Set, id, value_expr`
 
 Examples:
-- [examples/hello.jvstus](examples/hello.jvstus) — variables, types, comments, and `Bob`.
+- [examples/hello.jvstus](examples/hello.jvstus) — variables, automatic types, `TypeOf`, comments, and `Bob`.
 - [examples/countdown.jvstus](examples/countdown.jvstus) — `Mas`, `Veg`, `Prod`, `Fall`, `Veganos`, and `Efraumas`.
 - [examples/layers.jvstus](examples/layers.jvstus) — lists, 1-based layers/columns (`regal[23]`, `welt[23][4]`), and Scratch builtins.
 - [examples/ui_demo.jvstus](examples/ui_demo.jvstus) — interactive native UI + canvas stage demo.
+- [examples/stdlib.jvstus](examples/stdlib.jvstus) — all 8 standard libraries via `Import`.
 
 ## Arch Linux (AUR)
 
@@ -76,7 +90,8 @@ irm https://raw.githubusercontent.com/cinderflaer/jvstus/main/installer/windows/
 ./examples/hello.jvstus             # Run directly via shebang (with jvstus on PATH)
 ./examples/countdown.jvstus         # Run the loop/math example
 ./examples/layers.jvstus            # Run the lists/layers example
-./examples/ui_demo.jvstus           # Run the native Wayland UI demo
+./examples/ui_demo.jvstus           # Run the native UI demo
+./examples/stdlib.jvstus            # Run the standard library showcase
 ./jvstus -e 'Bob "hello world"'     # Run inline code
 ./jvstus -                          # Read and run a program from stdin
 ./jvstus --web-json                 # Read JSON request on stdin, emit JSON result + UI tree

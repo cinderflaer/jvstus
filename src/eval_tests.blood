@@ -7,7 +7,7 @@ test "eval_bob_string_literal" {
 }
 
 test "eval_bob_multiple_args_joined_by_space" {
-    let src = "Eli name: Str, \"Welt\"\nBob \"Hallo\", name, 42, True"
+    let src = "Eli name, \"Welt\"\nBob \"Hallo\", name, 42, True"
     let out = run_source(src)?
     assert out.len() == 1
     assert out[0] == "Hallo Welt 42 True"
@@ -21,46 +21,17 @@ test "eval_eli_untyped_and_overwrite" {
     assert out[1] == "7"
 }
 
-test "eval_eli_typed_any_accepts_all_types" {
-    let src = "Eli a: Any, \"hi\"\nEli a: Any, 99\nEli a: Any, False\nBob a"
+test "eval_eli_dynamic_types_and_typeof" {
+    let src = "Eli a, \"hi\"\nBob TypeOf(a)\nEli a, 99\nBob TypeOf(a)\nEli a, False\nBob TypeOf(a)\nEli a, [1, 2]\nBob TypeOf(a)"
     let out = run_source(src)?
-    assert out.len() == 1
-    assert out[0] == "False"
-}
-
-test "eval_eli_typed_int_and_bool" {
-    let src = "Eli n: Int, -7\nEli ok: Bool, True\nBob n, ok"
-    let out = run_source(src)?
-    assert out.len() == 1
-    assert out[0] == "-7 True"
+    assert out == ["Str", "Int", "Bool", "List"]
 }
 
 test "eval_eli_copy_from_variable" {
-    let src = "Eli a: Str, \"ping\"\nEli b: Str, a\nBob b"
+    let src = "Eli a, \"ping\"\nEli b, a\nBob b"
     let out = run_source(src)?
     assert out.len() == 1
     assert out[0] == "ping"
-}
-
-test "eval_eli_type_mismatch_fails" {
-    let got_line: u64 = 0
-    let got_msg = ""
-    let failed = false
-    let _: Vec<str> = run_source("Eli x: Int, \"nope\"") catch {
-        RuntimeError { line, message } => {
-            failed = true
-            got_line = line
-            got_msg = message
-            []
-        }
-        ParseError { .. } => {
-            assert false
-            []
-        }
-    }
-    assert failed
-    assert got_line == 1
-    assert got_msg.contains("type mismatch")
 }
 
 test "eval_undefined_variable_fails_with_hint" {
@@ -85,14 +56,15 @@ test "eval_undefined_variable_fails_with_hint" {
     assert got_msg.contains("hint:")
 }
 
-test "eval_value_display_and_type_tag" {
+test "eval_value_display_and_type_name" {
     assert Value.Str("abc").display() == "abc"
     assert Value.Int(-12).display() == "-12"
     assert Value.Bool(true).display() == "True"
     assert Value.Bool(false).display() == "False"
-    assert Value.Str("abc").type_tag() == .Str
-    assert Value.Int(0).type_tag() == .Int
-    assert Value.Bool(true).type_tag() == .Bool
+    assert Value.Str("abc").type_name() == "Str"
+    assert Value.Int(0).type_name() == "Int"
+    assert Value.Bool(true).type_name() == "Bool"
+    assert Value.List([]).type_name() == "List"
 }
 
 test "eval_runtime_error_format" {
@@ -104,14 +76,14 @@ test "eval_runtime_error_format" {
 
 test "eval_env_persists_across_eval_stmt_calls" {
     let env = Env.new()
-    let r1 = eval_stmt(mut env, .Eli { name: "g", typ: .Some(.Str), value: .StrLit("yo"), line: 1 })?
+    let r1 = eval_stmt(mut env, .Eli { name: "g", value: .StrLit("yo"), line: 1 })?
     assert r1 is .None
     let r2 = eval_stmt(mut env, .Bob { args: [.Var("g"), .IntLit(1)], line: 2 })?
     assert r2 == .Some("yo 1")
 }
 
 test "eval_mas_and_prod_2_and_3_args" {
-    let src = "Eli x: Int, 10\nMas x, 5\nBob x\nMas y, x, 7\nBob y\nMas y, -2\nBob y\nProd y, 3\nBob y\nProd w, y, -2\nBob w\nEli s: Str, \"hal\"\nMas s, \"lo\"\nBob s\nMas t, s, \" welt\"\nBob t"
+    let src = "Eli x, 10\nMas x, 5\nBob x\nMas y, x, 7\nBob y\nMas y, -2\nBob y\nProd y, 3\nBob y\nProd w, y, -2\nBob w\nEli s, \"hal\"\nMas s, \"lo\"\nBob s\nMas t, s, \" welt\"\nBob t"
     let out = run_source(src)?
     assert out == ["15", "22", "20", "60", "-120", "hallo", "hallo welt"]
 }
@@ -141,20 +113,20 @@ test "eval_checked_overflow_errors" {
 }
 
 test "eval_fall_bool_and_compare" {
-    let src = "Eli ok: Bool, True\nFall ok\nBob \"yes\"\nEfraumas\nFall False\nBob \"no\"\nEfraumas\nEli n: Int, 5\nFall n, >, 3\nBob \"gt\"\nEfraumas\nFall n, ==, 5\nBob \"eq\"\nEfraumas\nFall n, !=, 5\nBob \"ne\"\nEfraumas"
+    let src = "Eli ok, True\nFall ok\nBob \"yes\"\nEfraumas\nFall False\nBob \"no\"\nEfraumas\nEli n, 5\nFall n, >, 3\nBob \"gt\"\nEfraumas\nFall n, ==, 5\nBob \"eq\"\nEfraumas\nFall n, !=, 5\nBob \"ne\"\nEfraumas"
     let out = run_source(src)?
     assert out == ["yes", "gt", "eq"]
 }
 
 test "eval_veganos_repeat_while_and_nesting" {
-    let src = "Eli n: Int, 3\nEli acc: Int, 0\nVeganos n\nMas acc, 2\nFall acc, ==, 4\nBob \"mid\"\nEfraumas\nEfraumas\nBob acc\nEli i: Int, 3\nVeganos i, >, 0\nBob i\nMas i, -1\nEfraumas"
+    let src = "Eli n, 3\nEli acc, 0\nVeganos n\nMas acc, 2\nFall acc, ==, 4\nBob \"mid\"\nEfraumas\nEfraumas\nBob acc\nEli i, 3\nVeganos i, >, 0\nBob i\nMas i, -1\nEfraumas"
     let out = run_source(src)?
     assert out == ["mid", "6", "3", "2", "1"]
 }
 
 test "eval_veg_return_unwinds_blocks" {
     let env = Env.new()
-    let stmts = parse_program("Eli i: Int, 0\nVeganos 5\nMas i, 1\nBob i\nFall i, ==, 3\nVeg 42\nEfraumas\nEfraumas\nBob \"after\"")?
+    let stmts = parse_program("Eli i, 0\nVeganos 5\nMas i, 1\nBob i\nFall i, ==, 3\nVeg 42\nEfraumas\nEfraumas\nBob \"after\"")?
     let out = eval_program(mut env, stmts)?
     assert out == ["1", "2", "3"]
     assert env.returned
@@ -187,11 +159,11 @@ test "eval_veganos_negative_count_fails" {
 }
 
 test "eval_veganos_repeat_100_and_forever" {
-    let src100 = "Eli acc: Int, 0\nVeganos 100\nMas acc, 1\nEfraumas\nBob acc"
+    let src100 = "Eli acc, 0\nVeganos 100\nMas acc, 1\nEfraumas\nBob acc"
     let out100 = run_source(src100)?
     assert out100 == ["100"]
 
-    let src_forever = "Eli i: Int, 0\nVeganos\nMas i, 1\nFall i, ==, 3\nBob i\nVeg\nEfraumas\nEfraumas\nBob \"never\""
+    let src_forever = "Eli i, 0\nVeganos\nMas i, 1\nFall i, ==, 3\nBob i\nVeg\nEfraumas\nEfraumas\nBob \"never\""
     let out_f = run_source(src_forever)?
     assert out_f == ["3"]
 }
@@ -203,13 +175,13 @@ test "eval_tom_with_inputs_and_eof" {
 }
 
 test "eval_neuerfall_call_expr_and_stmt_and_scope" {
-    let src = "Eli x: Int, 100\nNeuerFall add2, a: Int, b: Int\nEli x: Int, 1\nMas r, a, b\nVeg r\nEfraumas\nNeuerFall greet, who: Str\nBob \"hi\", who\nEfraumas\ngreet \"Welt\"\nBob add2(3, 4)\nBob x"
+    let src = "Eli x, 100\nNeuerFall add2, a, b\nEli x, 1\nMas r, a, b\nVeg r\nEfraumas\nNeuerFall greet, who\nBob \"hi\", who\nEfraumas\ngreet \"Welt\"\nBob add2(3, 4)\nBob x"
     let out = run_source(src)?
     assert out == ["hi Welt", "7", "100"]
 }
 
 test "eval_neuerfall_recursion_factorial" {
-    let src = "NeuerFall fak, n: Int\nFall n, <=, 1\nVeg 1\nEfraumas\nMas prev, n, -1\nProd res, n, fak(prev)\nVeg res\nEfraumas\nBob fak(5)"
+    let src = "NeuerFall fak, n\nFall n, <=, 1\nVeg 1\nEfraumas\nMas prev, n, -1\nProd res, n, fak(prev)\nVeg res\nEfraumas\nBob fak(5)"
     let out = run_source(src)?
     assert out == ["120"]
 }
@@ -245,19 +217,19 @@ test "eval_neuerfall_max_depth_and_void_expr_fail" {
 }
 
 test "eval_list_1d_and_2d_layers_auto_grow" {
-    let src = "Eli regal: List, []\nEli regal[23], \"Hallo\"\nBob regal[23]\nBob regal[1]\nBob regal[99]\nBob Len(regal)\nEli welt: List, []\nEli welt[23][4], \"Diamant\"\nBob welt[23][4]\nBob welt[23][1]\nBob welt[5][5]"
+    let src = "Eli regal, []\nEli regal[23], \"Hallo\"\nBob regal[23]\nBob regal[1]\nBob regal[99]\nBob Len(regal)\nEli welt, []\nEli welt[23][4], \"Diamant\"\nBob welt[23][4]\nBob welt[23][1]\nBob welt[5][5]"
     let out = run_source(src)?
     assert out == ["Hallo", "", "", "23", "Diamant", "", ""]
 }
 
 test "eval_list_index_errors" {
     let cases = [
-        "Eli a: List, []\nBob a[0]",
-        "Eli a: List, []\nEli a[0], \"x\"",
-        "Eli a: List, []\nEli a[100001], \"x\"",
-        "Eli x: Int, 5\nBob x[1]",
-        "Eli s: Str, \"text\"\nEli s[1], \"a\"",
-        "Eli w: List, [42]\nEli w[1][2], \"x\"",
+        "Eli a, []\nBob a[0]",
+        "Eli a, []\nEli a[0], \"x\"",
+        "Eli a, []\nEli a[100001], \"x\"",
+        "Eli x, 5\nBob x[1]",
+        "Eli s, \"text\"\nEli s[1], \"a\"",
+        "Eli w, [42]\nEli w[1][2], \"x\"",
     ]
     for src in cases {
         let failed = false
@@ -276,19 +248,19 @@ test "eval_list_index_errors" {
 }
 
 test "eval_str_utf8_indexing_and_len" {
-    let src = "Eli w: Str, \"Äpfel\"\nBob w[1]\nBob w[2]\nBob w[99]\nBob Len(w)"
+    let src = "Eli w, \"Äpfel\"\nBob w[1]\nBob w[2]\nBob w[99]\nBob Len(w)"
     let out = run_source(src)?
     assert out == ["Ä", "p", "", "5"]
 }
 
 test "eval_mas_list_append_and_concat" {
-    let src = "Eli xs: List, [1, 2]\nMas xs, 3\nBob xs\nMas ys, xs, [4, 5]\nBob ys\nMas zs, ys, \"hi\"\nBob zs\nFall xs, ==, [1, 2, 3]\nBob \"eq\"\nEfraumas"
+    let src = "Eli xs, [1, 2]\nMas xs, 3\nBob xs\nMas ys, xs, [4, 5]\nBob ys\nMas zs, ys, \"hi\"\nBob zs\nFall xs, ==, [1, 2, 3]\nBob \"eq\"\nEfraumas"
     let out = run_source(src)?
     assert out == ["[1, 2, 3]", "[1, 2, 3, 4, 5]", "[1, 2, 3, 4, 5, hi]", "eq"]
 }
 
 test "eval_scratch_builtins_and_shadowing" {
-    let src = "Eli a: List, [10, 20, 30]\nBob Has(a, 20)\nBob Has(a, 99)\nBob Find(a, 30)\nBob Find(a, 99)\nEli b: List, Insert(a, 2, 15)\nBob b\nEli c: List, Remove(b, 1)\nBob c\nBob Int(\"42\")\nBob Int(True)\nBob Int(False)\nBob Str(c)"
+    let src = "Eli a, [10, 20, 30]\nBob Has(a, 20)\nBob Has(a, 99)\nBob Find(a, 30)\nBob Find(a, 99)\nEli b, Insert(a, 2, 15)\nBob b\nEli c, Remove(b, 1)\nBob c\nBob Int(\"42\")\nBob Int(True)\nBob Int(False)\nBob Str(c)"
     let out = run_source(src)?
     assert out == ["True", "False", "3", "0", "[10, 15, 20, 30]", "[15, 20, 30]", "42", "1", "0", "[15, 20, 30]"]
 
@@ -297,7 +269,7 @@ test "eval_scratch_builtins_and_shadowing" {
     let p_out = eval_program(mut env, stmts)?
     assert p_out.len() == 2
 
-    let shadow = "NeuerFall Len, x: Int\nProd r, x, 10\nVeg r\nEfraumas\nBob Len(7)"
+    let shadow = "NeuerFall Len, x\nProd r, x, 10\nVeg r\nEfraumas\nBob Len(7)"
     let s_out = run_source(shadow)?
     assert s_out == ["70"]
 
@@ -335,7 +307,7 @@ test "eval_bait_rage_crash" {
 
     let msg2 = ""
     let failed2 = false
-    let _: Vec<str> = run_source("Eli code: Int, 500\nBait Rage, \"kaputt\", code") catch {
+    let _: Vec<str> = run_source("Eli code, 500\nBait Rage, \"kaputt\", code") catch {
         RuntimeError { message, .. } => {
             msg2 = message
             failed2 = true
@@ -350,8 +322,35 @@ test "eval_bait_rage_crash" {
     assert msg2 == "Bait Rage: kaputt 500"
 }
 
+test "eval_stdlib_unimported_hint_and_all_8_libs" {
+    let hint_ok = false
+    let _: Vec<str> = run_source("Bob MathPow(2, 8)") catch {
+        RuntimeError { message, .. } => {
+            assert message.contains("Import Math")
+            hint_ok = true
+            []
+        }
+        ParseError { .. } => {
+            assert false
+            []
+        }
+    }
+    assert hint_ok
+
+    let src = "Import Math\nImport Text\nImport Lists\nImport Random\nImport Time\nImport Color\nImport Hash\nImport Json\nBob MathAbs(-5), MathMin(3, 9), MathMax(3, 9), MathClamp(15, 0, 10), MathPow(2, 8), MathSqrt(81), MathDiv(9, 2), MathMod(9, 4), MathSign(-3)\nBob TextUpper(\"äpfel\"), TextLower(\"ÄPFEL\"), TextTrim(\" hi \"), TextJoin(TextSplit(\"a,b\", \",\"), \"-\"), TextReplace(\"abc\", \"b\", \"X\"), TextContains(\"hi\", \"i\"), TextStartsWith(\"hi\", \"h\"), TextEndsWith(\"hi\", \"i\"), TextReverse(\"ÄB\"), TextRepeat(\"x\", 3)\nBob ListsReverse([1, 2, 3]), ListsSlice([10, 20, 30, 40], 2, 3), ListsRange(1, 3), ListsSum([1, 2, 3]), ListsMin([3, 1, 2]), ListsMax([3, 1, 2]), ListsSort([3, 1, 2]), ListsUnique([1, 2, 1, 3]), ListsCount([1, 2, 1], 1), ListsFlat([1, [2, 3]])\nRandomSeed(42)\nBob TypeOf(RandomInt(1, 6)), TypeOf(RandomBool()), RandomChoice([\"only\"]), Len(RandomShuffle([1, 2, 3]))\nBob TimeFormat(0)\nBob ColorRgb(255, 0, 16), ColorMix(\"#000000\", \"#FFFFFF\", 50), ColorInvert(\"#000000\"), Len(ColorRandom())\nBob Len(HashHex(\"jvstus\")), HashRot13(\"hello\"), HashBase64Decode(HashBase64Encode(\"hallo\"))\nBob JsonEncode([1, \"a\", True]), JsonDecode(\"[1,2]\")"
+    let out = run_source(src)?
+    assert out[0] == "5 3 9 10 256 9 4 1 -1"
+    assert out[1] == "ÄPFEL äpfel hi a-b aXc True True True BÄ xxx"
+    assert out[2] == "[3, 2, 1] [20, 30] [1, 2, 3] 6 1 3 [1, 2, 3] [1, 2, 3] 2 [1, 2, 3]"
+    assert out[3] == "Int Bool only 3"
+    assert out[4] == "1970-01-01 00:00:00"
+    assert out[5] == "#FF0010 #7F7F7F #FFFFFF 7"
+    assert out[6] == "16 uryyb hallo"
+    assert out[7] == "[1,\"a\",true] [1, 2]"
+}
+
 test "eval_ui_widgets_events_and_web_session" {
-    let src = "Eli regal: List, []\nEli regal[23], \"Diamant\"\nNeuerFall bump\nEli cur: Int, PeterVal(\"sld\")\nMas nxt, cur, 1\nPeter Set, \"lbl\", Str(nxt)\nPeter Set, \"sld\", nxt\nPeter Set, \"prog\", nxt\nPeter DrawCircle, \"st\", 40, 40, 12, \"#D97757\"\nBob \"bumped\", nxt\nEfraumas\nPeter Window, \"Demo\", 640, 480, \"Dark\"\nPeter Title, \"t\", \"Hi\"\nPeter Text, \"lbl\", \"0\"\nPeter Button, \"btn\", \"+1\", \"bump\"\nPeter Slider, \"sld\", \"Lvl\", 0, 0, 5, \"\"\nPeter Progress, \"prog\", 0, 5\nPeter List, \"lv\", regal\nPeter Stage, \"st\", 200, 120\nPeter Show"
+    let src = "Eli regal, []\nEli regal[23], \"Diamant\"\nNeuerFall bump\nEli cur, PeterVal(\"sld\")\nMas nxt, cur, 1\nPeter Set, \"lbl\", Str(nxt)\nPeter Set, \"sld\", nxt\nPeter Set, \"prog\", nxt\nPeter DrawCircle, \"st\", 40, 40, 12, \"#D97757\"\nBob \"bumped\", nxt\nEfraumas\nPeter Window, \"Demo\", 640, 480, \"Dark\"\nPeter Title, \"t\", \"Hi\"\nPeter Text, \"lbl\", \"0\"\nPeter Button, \"btn\", \"+1\", \"bump\"\nPeter Slider, \"sld\", \"Lvl\", 0, 0, 5, \"\"\nPeter Progress, \"prog\", 0, 5\nPeter List, \"lv\", regal\nPeter Stage, \"st\", 200, 120\nPeter Show"
     let resp = run_web_session(src, [], [WebUiEvent { kind: "click", id: "btn", str_val: "", int_val: 0 }], 42)
     assert resp.contains("\"ok\":true")
     assert resp.contains("\"bumped 1\"")
@@ -360,8 +359,12 @@ test "eval_ui_widgets_events_and_web_session" {
     assert resp.contains("\"circle\"")
 }
 
-test "eval_web_step_limit_stops_infinite_loop" {
-    let resp = run_web_session("Veganos\nEli x: Int, 1\nEfraumas", [], [], 1)
+test "eval_web_sandbox_blocks_file_import_and_step_limit" {
+    let resp_imp = run_web_session("Import \"secret.jvstus\"", [], [], 1)
+    assert resp_imp.contains("\"ok\":false")
+    assert resp_imp.contains("disabled in web sandbox")
+
+    let resp = run_web_session("Veganos\nEli x, 1\nEfraumas", [], [], 1)
     assert resp.contains("\"ok\":false")
     assert resp.contains("step limit exceeded")
 }

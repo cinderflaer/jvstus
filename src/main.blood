@@ -1,6 +1,6 @@
 namespace jvstus
 
-priv const VERSION: str = "jvstus 0.5.0"
+priv const VERSION: str = "jvstus 0.6.0"
 
 priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     let bytes = std.bytes.of_str(s)
@@ -26,9 +26,9 @@ priv fn print_usage() needs { std.sys.Stdio } {
   jvstus -h, --help       Show this help message
   jvstus -v, --version    Show version
 
-Keywords (Strict PascalCase):
+Keywords (Strict PascalCase, Automatic Types):
   Bob <expr>[, ...]                  Print space-joined values with newline
-  Eli <name>[: <type>], <val>        Define or assign variable (Str|Int|Bool|List|Any)
+  Eli <name>, <val>                  Define or assign variable (automatic types)
   Eli <list>[<i>]..., <val>          Write 1-based layer/column slot (auto-grows)
   Mas <var>, <rhs> | <dst>, <a>, <b> Add ints, concat strs, or append/concat lists
   Veg [<expr>]                       Return/exit (Int 0..=255 sets exit code)
@@ -39,11 +39,12 @@ Keywords (Strict PascalCase):
   Tom <name>[, <prompt>]             Read a line from stdin into variable
   NeuerFall <name>[, <param>...] ... Define a function (closed by Efraumas)
   Bait Rage[, <msg>...]              Crash with RuntimeError (exit code 1)
-  Peter <Action>[, <expr>...]        Build and run pure-Blood Wayland UI
+  Peter <Action>[, <expr>...]        Build and run pure-Blood Wayland/Win32 UI
+  Import <Lib> | \"<file.jvstus>\"     Import stdlib (Math/Text/Lists/Random/Time/Color/Hash/Json) or file
 
 Builtins (Strict PascalCase):
   Len(x)  Has(list, v)  Find(list, v)  Insert(list, i, v)  Remove(list, i)
-  Pick(a, b)  Int(x)  Str(x)  PeterVal(id)"
+  Pick(a, b)  Int(x)  Str(x)  PeterVal(id)  TypeOf(x)"
     write_stdout_line(help)
 }
 
@@ -67,7 +68,7 @@ priv fn format_runtime_err(source_name: str, e: RuntimeError) -> str {
     }
 }
 
-priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs { std.sys.Stdio, std.sys.Clock, std.sys.Env, WaylandSys, Win32Sys, std.Unsafe } {
+priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Env, WaylandSys, Win32Sys, std.Unsafe } {
     let stmts = parse_program(src) catch {
         ParseError { line, col, message } => {
             let e = ParseError { line: line, col: col, message: message }
@@ -76,6 +77,11 @@ priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs 
         }
     }
     let env = Env.with_seed(std.sys.Clock.now())
+    env.now_unix_ns = std.sys.Clock.wall().ns
+    if (source_name.len() > 0) {
+        let dir = std.path.parent(source_name) catch { NotFound { .. } => "." }
+        env.script_dir = dir
+    }
     let pending = std.bytes.Bytes.new()
     eval_program_io(mut env, stmts, mut pending, live_stdin) catch {
         RuntimeError { line, message } => {
@@ -218,7 +224,7 @@ priv fn run_web_json_cli() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
             events.push(WebUiEvent { kind: kind, id: id, str_val: str_val, int_val: int_val })
         }
     }
-    let resp = run_web_session(code, stdin_lines, events, seed)
+    let resp = run_web_session_with_time(code, stdin_lines, events, seed, std.sys.Clock.wall().ns)
     write_stdout_line(resp)
     0
 }
@@ -246,7 +252,7 @@ priv fn strip_cr(line: str) -> str {
     }
 }
 
-priv fn exec_repl_src(mut env: Env, src: str, mut pending: std.bytes.Bytes, mut known_fns: Set<str>) needs { std.sys.Stdio } {
+priv fn exec_repl_src(mut env: Env, src: str, mut pending: std.bytes.Bytes, mut known_fns: Set<str>) needs { std.sys.Stdio, std.sys.Fs } {
     let stmts = parse_program_with_fns(src, known_fns) catch {
         ParseError { line, col, message } => {
             let e = ParseError { line: line, col: col, message: message }
@@ -275,8 +281,9 @@ priv fn exec_repl_src(mut env: Env, src: str, mut pending: std.bytes.Bytes, mut 
     }
 }
 
-priv fn run_repl() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
+priv fn run_repl() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
     let env = Env.with_seed(std.sys.Clock.now())
+    env.now_unix_ns = std.sys.Clock.wall().ns
     let known_fns: Set<str> = Set.new()
     let pending = std.bytes.Bytes.new()
     let block_buf: Vec<str> = []

@@ -1,7 +1,7 @@
 #!/usr/bin/env jvstus
-# Interactive Scratch + Native UI Demo (jvstus v0.5 Strict PascalCase)
+# Interactive Scratch + Native Peter UI Demo (jvstus v0.6)
 
-NeuerFall draw_scene, n: Int
+NeuerFall draw_scene, n
   Peter ClearStage, "canvas"
   Peter DrawRect, "canvas", 20, 20, 220, 110, "#2C2B28"
   Prod offset, n, 18
@@ -10,12 +10,12 @@ NeuerFall draw_scene, n: Int
   Peter DrawLine, "canvas", 20, 130, 240, 130, "#6CA97F"
 Efraumas
 
-NeuerFall update_count, next: Int
+NeuerFall update_count, next
   Fall next, >, 10
-    Eli next: Int, 10
+    Eli next, 10
   Efraumas
   Fall next, <, 0
-    Eli next: Int, 0
+    Eli next, 0
   Efraumas
   Mas lbl, "Count: ", Str(next)
   Peter Set, "lbl_count", lbl
@@ -25,7 +25,7 @@ NeuerFall update_count, next: Int
 Efraumas
 
 NeuerFall on_plus
-  Eli cur: Int, PeterVal("sld_count")
+  Eli cur, PeterVal("sld_count")
   Mas next, cur, 1
   update_count next
 Efraumas
@@ -34,15 +34,15 @@ NeuerFall on_reset
   update_count 0
 Efraumas
 
-NeuerFall on_name, val: Str
-  Eli regal: List, []
+NeuerFall on_name, val
+  Eli regal, []
   Eli regal[23], val
   Mas lbl, "Hero (Layer 23): ", val
   Peter Set, "lbl_hero", lbl
   Peter Set, "layers", regal
 Efraumas
 
-NeuerFall on_dark, state: Bool
+NeuerFall on_dark, state
   Fall state
     Peter Set, "mode_badge", "DARK"
   Efraumas
@@ -51,7 +51,7 @@ NeuerFall on_dark, state: Bool
   Efraumas
 Efraumas
 
-NeuerFall on_slider, v: Int
+NeuerFall on_slider, v
   update_count v
 Efraumas
 
@@ -59,10 +59,10 @@ NeuerFall on_rage
   Bait Rage, "you clicked the rage button"
 Efraumas
 
-Eli init_layers: List, []
+Eli init_layers, []
 Eli init_layers[23], "Diamond"
 
-Peter Window, "jvstus v0.5 UI Demo", 640, 560, "Dark"
+Peter Window, "jvstus v0.6 UI Demo", 640, 560, "Dark"
 Peter Title, "hdr", "jvstus Native UI + Stage"
 Peter Badge, "mode_badge", "DARK", "Ok"
 Peter Text, "lbl_count", "Count: 0"
