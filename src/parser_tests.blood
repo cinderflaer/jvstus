@@ -402,8 +402,10 @@ test "ui_all_actions" {
     assert parse_line("Peter DrawLine, \"st\", 1, 2, 3, 4, \"#000\"", 14)? == .Some(.Ui { action: .DrawLine, args: [.StrLit("st"), .IntLit(1), .IntLit(2), .IntLit(3), .IntLit(4), .StrLit("#000")], line: 14 })
     assert parse_line("Peter ClearStage, \"st\"", 15)? == .Some(.Ui { action: .ClearStage, args: [.StrLit("st")], line: 15 })
     assert parse_line("Peter Set, \"t\", \"New\"", 16)? == .Some(.Ui { action: .Set, args: [.StrLit("t"), .StrLit("New")], line: 16 })
-    assert parse_line("Peter Show", 17)? == .Some(.Ui { action: .Show, args: [], line: 17 })
-    assert parse_line("Peter Close", 18)? == .Some(.Ui { action: .Close, args: [], line: 18 })
+    assert parse_line("Peter OnKey, \"w\", \"OnUp\"", 17)? == .Some(.Ui { action: .OnKey, args: [.StrLit("w"), .StrLit("OnUp")], line: 17 })
+    assert parse_line("Peter OnKey, \"Any\", \"OnKey\"", 18)? == .Some(.Ui { action: .OnKey, args: [.StrLit("Any"), .StrLit("OnKey")], line: 18 })
+    assert parse_line("Peter Show", 19)? == .Some(.Ui { action: .Show, args: [], line: 19 })
+    assert parse_line("Peter Close", 20)? == .Some(.Ui { action: .Close, args: [], line: 20 })
 }
 
 test "aley_all_actions" {
