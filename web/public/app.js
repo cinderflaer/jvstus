@@ -172,8 +172,21 @@ Bob "Unreachable"`,
   const previewMeta = document.getElementById("preview-meta");
   const consoleBody = document.getElementById("console-body");
   const exitPill = document.getElementById("exit-pill");
+  const ranByPill = document.getElementById("ran-by-pill");
   const durationEl = document.getElementById("duration-ms");
   const eventCountEl = document.getElementById("event-count");
+  const collabNameInput = document.getElementById("collab-name");
+  const collabNameLabel = document.getElementById("collab-name-label");
+  const collabCreateBtn = document.getElementById("collab-create-btn");
+  const collabRoomInput = document.getElementById("collab-room-input");
+  const collabJoinBtn = document.getElementById("collab-join-btn");
+  const collabCopyBtn = document.getElementById("collab-copy-btn");
+  const collabLeaveBtn = document.getElementById("collab-leave-btn");
+  const collabOfflineGroup = document.getElementById("collab-offline-group");
+  const collabOnlineGroup = document.getElementById("collab-online-group");
+  const collabRoomPill = document.getElementById("collab-room-pill");
+  const collabPeersEl = document.getElementById("collab-peers");
+  const peerCursorsEl = document.getElementById("peer-cursors");
 
   let events = [];
   let runSeq = 0;
@@ -201,6 +214,13 @@ Bob "Unreachable"`,
       autoFix: "Auto-Fix",
       autoFixTitle: "Toggle live typo autocorrect on Space/Enter",
       fixAll: "Fix All",
+      nameLabel: "Name",
+      createRoom: "Create Room",
+      join: "Join",
+      copyLink: "Copy Link",
+      copied: "Copied!",
+      leave: "Leave",
+      ranBy: "Ran by",
     },
     de: {
       tagline: "esoterische Blödsinn-Skriptsprache",
@@ -212,6 +232,13 @@ Bob "Unreachable"`,
       autoFix: "Auto-Fix",
       autoFixTitle: "Live-Autokorrektur bei Leertaste/Enter umschalten",
       fixAll: "Alle fixen",
+      nameLabel: "Name",
+      createRoom: "Raum erstellen",
+      join: "Beitreten",
+      copyLink: "Link kopieren",
+      copied: "Kopiert!",
+      leave: "Verlassen",
+      ranBy: "Ausgeführt von",
     },
   };
 
@@ -252,6 +279,11 @@ Bob "Unreachable"`,
       autofixToggle.textContent = s.autoFix;
       autofixToggle.title = s.autoFixTitle;
     }
+    if (collabNameLabel) collabNameLabel.textContent = s.nameLabel;
+    if (collabCreateBtn) collabCreateBtn.textContent = s.createRoom;
+    if (collabJoinBtn) collabJoinBtn.textContent = s.join;
+    if (collabCopyBtn) collabCopyBtn.textContent = s.copyLink;
+    if (collabLeaveBtn) collabLeaveBtn.textContent = s.leave;
     scheduleDiagnostics();
 
     langDeBtn?.classList.toggle("active", currentLang === "de");
@@ -346,8 +378,17 @@ Bob "Unreachable"`,
     }
   }
 
-  function renderConsole(result) {
+  function renderConsole(result, ranByName) {
     consoleBody.replaceChildren();
+
+    if (ranByPill) {
+      if (ranByName) {
+        ranByPill.hidden = false;
+        ranByPill.textContent = `${UI_STRINGS[currentLang].ranBy} ${ranByName}`;
+      } else {
+        ranByPill.hidden = true;
+      }
+    }
 
     const stdout = Array.isArray(result.stdout) ? result.stdout : [];
     for (const line of stdout) {
@@ -722,26 +763,200 @@ Bob "Unreachable"`,
     }
   }
 
+  let isApplyingRemote = false;
+  let lastPeers = [];
+  let myPeerId = null;
+
+  function renderPeerMarkers(peers, clientId) {
+    if (!peerCursorsEl) return;
+    peerCursorsEl.replaceChildren();
+    if (!Array.isArray(peers)) return;
+    const lineHeight = 19.375;
+
+    for (const p of peers) {
+      if (p.id === clientId) continue;
+      const lineIdx = Math.max(0, (Number(p.line) || 1) - 1);
+      const top = lineIdx * lineHeight + 12 - editor.scrollTop;
+      if (top < -lineHeight || top > editor.clientHeight) continue;
+
+      const marker = document.createElement("div");
+      marker.className = "peer-line-marker";
+      marker.style.top = `${top}px`;
+      marker.style.borderLeftColor = p.color || "#D97757";
+      marker.style.background = `${p.color || "#D97757"}18`;
+
+      const tag = document.createElement("span");
+      tag.className = "peer-line-tag";
+      tag.style.background = p.color || "#D97757";
+      tag.textContent = p.name || "Peer";
+      marker.appendChild(tag);
+      peerCursorsEl.appendChild(marker);
+    }
+  }
+
+  function renderPeerBadges(peers, clientId) {
+    lastPeers = Array.isArray(peers) ? peers : [];
+    myPeerId = clientId || myPeerId;
+    if (collabPeersEl) {
+      collabPeersEl.replaceChildren();
+      for (const p of lastPeers) {
+        const chip = document.createElement("span");
+        chip.className = "peer-chip";
+        chip.style.borderLeftColor = p.color || "#D97757";
+        const suffix = p.id === clientId ? " (you)" : "";
+        chip.textContent = `${p.name}${suffix} · L${p.line || 1}`;
+        collabPeersEl.appendChild(chip);
+      }
+    }
+    renderPeerMarkers(lastPeers, myPeerId);
+  }
+
+  const collab = window.JVSTUS_COLLAB
+    ? window.JVSTUS_COLLAB.createCollabClient({
+        getCursor: () =>
+          collab.getLineCol(editor.value, editor.selectionStart || 0),
+        onStatus: (status, errMsg) => {
+          const online = status === "connected" || status === "connecting";
+          if (collabOfflineGroup) collabOfflineGroup.hidden = online;
+          if (collabOnlineGroup) collabOnlineGroup.hidden = !online;
+          if (collabRoomPill && collab.getRoomId()) {
+            const state = status === "connected" ? "" : " …";
+            collabRoomPill.textContent = `#${collab.getRoomId()}${state}`;
+          }
+          if (status === "error" && errMsg && acToast) {
+            acToast.textContent = errMsg;
+            acToast.hidden = false;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+              acToast.hidden = true;
+            }, 2400);
+          }
+        },
+        onInit: (data) => {
+          isApplyingRemote = true;
+          try {
+            if (typeof data.code === "string") {
+              editor.value = data.code;
+              updateGutter();
+              scheduleDiagnostics();
+            }
+            if (Array.isArray(data.stdin)) {
+              stdinInput.value = data.stdin.join("\n");
+              updateStdinMeta();
+            }
+            if (Array.isArray(data.events)) {
+              events = data.events;
+              updateEventBadge();
+            }
+            if (data.lastRun) {
+              renderConsole(data.lastRun, data.lastRanBy || null);
+              renderUiPreview(data.lastRun.ui || null);
+            } else {
+              // Seed empty room with current editor content
+              const pos = collab.getLineCol(editor.value, editor.selectionStart || 0);
+              collab.pushUpdate({
+                code: editor.value,
+                stdin: getStdinLines(),
+                line: pos.line,
+                col: pos.col,
+              });
+            }
+          } finally {
+            isApplyingRemote = false;
+          }
+        },
+        onPeers: (peers, clientId) => {
+          renderPeerBadges(peers, clientId);
+        },
+        onRemoteCode: (data) => {
+          isApplyingRemote = true;
+          try {
+            if (typeof data.code === "string" && data.code !== editor.value) {
+              const oldPos = editor.selectionStart || 0;
+              const nextPos = collab.remapCursor(editor.value, data.code, oldPos);
+              editor.value = data.code;
+              editor.setSelectionRange(nextPos, nextPos);
+              updateGutter();
+              scheduleDiagnostics();
+            }
+            if (Array.isArray(data.stdin)) {
+              const joined = data.stdin.join("\n");
+              if (stdinInput.value !== joined) {
+                stdinInput.value = joined;
+                updateStdinMeta();
+              }
+            }
+          } finally {
+            isApplyingRemote = false;
+          }
+        },
+        onRemoteRun: (data) => {
+          if (!data || !data.result) return;
+          isApplyingRemote = true;
+          try {
+            if (Array.isArray(data.events)) {
+              events = data.events;
+              updateEventBadge();
+            }
+            if (typeof data.code === "string" && data.code !== editor.value) {
+              const oldPos = editor.selectionStart || 0;
+              const nextPos = collab.remapCursor(editor.value, data.code, oldPos);
+              editor.value = data.code;
+              editor.setSelectionRange(nextPos, nextPos);
+              updateGutter();
+            }
+          } finally {
+            isApplyingRemote = false;
+          }
+          renderConsole(data.result, data.name || null);
+          renderUiPreview(data.result.ui || null);
+        },
+      })
+    : null;
+
+  function notifyCollabEdit() {
+    if (isApplyingRemote || !collab || !collab.isConnected()) return;
+    const pos = collab.getLineCol(editor.value, editor.selectionStart || 0);
+    collab.pushUpdate({
+      code: editor.value,
+      stdin: getStdinLines(),
+      line: pos.line,
+      col: pos.col,
+    });
+  }
+
+  function notifyCollabCursor() {
+    if (isApplyingRemote || !collab || !collab.isConnected()) return;
+    const pos = collab.getLineCol(editor.value, editor.selectionStart || 0);
+    collab.sendCursor(pos);
+  }
+
   async function executeProgram() {
     const seq = ++runSeq;
     setRunningState(true);
 
+    const payload = {
+      code: editor.value,
+      stdin: getStdinLines(),
+      events,
+      seed,
+    };
+
     try {
-      const res = await fetch("/api/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: editor.value,
-          stdin: getStdinLines(),
-          events,
-          seed,
-        }),
-      });
+      let data;
+      if (collab && collab.isConnected()) {
+        data = await collab.runInRoom(payload);
+      } else {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        data = await res.json();
+      }
+      if (seq !== runSeq || !data) return;
 
-      const data = await res.json();
-      if (seq !== runSeq) return;
-
-      renderConsole(data);
+      renderConsole(data, data.ranBy || null);
       renderUiPreview(data.ui || null);
     } catch (err) {
       if (seq !== runSeq) return;
@@ -956,7 +1171,10 @@ Bob "Unreachable"`,
     updateGutter();
     scheduleDiagnostics();
     refreshAutocomplete();
+    notifyCollabEdit();
   });
+  editor.addEventListener("click", notifyCollabCursor);
+  editor.addEventListener("keyup", notifyCollabCursor);
   editor.addEventListener("blur", () => {
     setTimeout(hideAutocomplete, 120);
   });
@@ -967,6 +1185,7 @@ Bob "Unreachable"`,
       codeHighlight.scrollLeft = editor.scrollLeft;
     }
     if (acState) positionAutocomplete();
+    renderPeerMarkers(lastPeers, myPeerId);
   });
   editor.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
@@ -1063,7 +1282,60 @@ Bob "Unreachable"`,
     syncAutofixButton();
   });
 
-  stdinInput.addEventListener("input", updateStdinMeta);
+  stdinInput.addEventListener("input", () => {
+    updateStdinMeta();
+    notifyCollabEdit();
+  });
+
+  if (collab && collabNameInput) {
+    collabNameInput.value = collab.getName();
+    collabNameInput.addEventListener("change", () => {
+      collabNameInput.value = collab.setName(collabNameInput.value);
+    });
+    collabNameInput.addEventListener("blur", () => {
+      collabNameInput.value = collab.setName(collabNameInput.value);
+    });
+  }
+
+  collabCreateBtn?.addEventListener("click", () => {
+    if (!collab) return;
+    if (collabNameInput) collab.setName(collabNameInput.value);
+    const id = collab.generateRoomId();
+    if (collabRoomInput) collabRoomInput.value = id;
+    collab.join(id);
+  });
+
+  collabJoinBtn?.addEventListener("click", () => {
+    if (!collab || !collabRoomInput) return;
+    if (collabNameInput) collab.setName(collabNameInput.value);
+    collab.join(collabRoomInput.value);
+  });
+
+  collabRoomInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && collab) {
+      e.preventDefault();
+      if (collabNameInput) collab.setName(collabNameInput.value);
+      collab.join(collabRoomInput.value);
+    }
+  });
+
+  collabCopyBtn?.addEventListener("click", async () => {
+    if (!collab) return;
+    try {
+      await navigator.clipboard.writeText(collab.getShareUrl());
+      const prev = collabCopyBtn.textContent;
+      collabCopyBtn.textContent = UI_STRINGS[currentLang].copied;
+      setTimeout(() => {
+        collabCopyBtn.textContent = prev;
+      }, 1500);
+    } catch {}
+  });
+
+  collabLeaveBtn?.addEventListener("click", () => {
+    if (!collab) return;
+    collab.leave();
+    if (ranByPill) ranByPill.hidden = true;
+  });
 
   presetSelect.addEventListener("change", () => {
     loadPreset(presetSelect.value);
@@ -1112,4 +1384,10 @@ Bob "Unreachable"`,
   setView(currentView, false);
   loadPreset("ui_stage");
   scheduleDiagnostics();
+
+  const initialRoom = new URLSearchParams(window.location.search).get("room");
+  if (initialRoom && collab) {
+    if (collabRoomInput) collabRoomInput.value = initialRoom;
+    collab.join(initialRoom);
+  }
 })();
