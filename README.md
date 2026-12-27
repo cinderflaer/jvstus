@@ -1,6 +1,6 @@
 # jvstus
 
-> **Warning:** This language is complete bullshit — and that's the whole point.
+> **Warning:** This language is complete bullshit. DONT USE IT
 
 A minimal, line-based esoteric programming language implemented in **Blood 0.0.25** and built inside a reproducible **Vsection** workspace.
 
