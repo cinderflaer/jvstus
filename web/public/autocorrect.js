@@ -2,88 +2,98 @@
   "use strict";
 
   const KEYWORDS = [
-    "bob",
-    "eli",
-    "mas",
-    "prod",
-    "fall",
-    "veganos",
-    "neuerfall",
-    "veg",
-    "tom",
-    "efraumas",
-    "bait",
-    "ui",
+    "Bob",
+    "Eli",
+    "Mas",
+    "Prod",
+    "Fall",
+    "Veganos",
+    "NeuerFall",
+    "Veg",
+    "Tom",
+    "Efraumas",
+    "Bait",
+    "Peter",
   ];
   const KEYWORD_SET = new Set(KEYWORDS);
 
   const UI_ACTIONS = [
-    "window",
-    "title",
-    "text",
-    "button",
-    "input",
-    "toggle",
-    "slider",
-    "progress",
-    "badge",
-    "list",
-    "stage",
-    "draw_rect",
-    "draw_circle",
-    "draw_line",
-    "clear_stage",
-    "set",
-    "show",
-    "close",
+    "Window",
+    "Title",
+    "Text",
+    "Button",
+    "Input",
+    "Toggle",
+    "Slider",
+    "Progress",
+    "Badge",
+    "List",
+    "Stage",
+    "DrawRect",
+    "DrawCircle",
+    "DrawLine",
+    "ClearStage",
+    "Set",
+    "Show",
+    "Close",
   ];
   const UI_ACTION_SET = new Set(UI_ACTIONS);
 
-  const TYPES = ["str", "int", "bool", "list", "any"];
+  const TYPES = ["Str", "Int", "Bool", "List", "Any"];
   const TYPE_SET = new Set(TYPES);
 
+  const BOOLS = ["True", "False"];
+  const BOOL_SET = new Set(BOOLS);
+
   const BUILTINS = [
-    "len",
-    "has",
-    "find",
-    "insert",
-    "remove",
-    "pick",
-    "int",
-    "str",
-    "ui_val",
+    "Len",
+    "Has",
+    "Find",
+    "Insert",
+    "Remove",
+    "Pick",
+    "Int",
+    "Str",
+    "PeterVal",
   ];
   const BUILTIN_SET = new Set(BUILTINS);
 
-  const BLOCK_OPENERS = new Set(["fall", "veganos", "neuerfall"]);
+  const BLOCK_OPENERS = new Set(["Fall", "Veganos", "NeuerFall"]);
+
+  const SNAKE_UI_MAP = {
+    draw_rect: "DrawRect",
+    draw_circle: "DrawCircle",
+    draw_line: "DrawLine",
+    clear_stage: "ClearStage",
+    ui_val: "PeterVal",
+    uival: "PeterVal",
+    peter_val: "PeterVal",
+    ui: "Peter",
+  };
 
   const UI_TEMPLATES = {
-    window: 'window, "App", 640, 480, "dark"',
-    title: 'title, "hdr", "Title"',
-    text: 'text, "lbl", "Hello"',
-    button: 'button, "btn", "Click", "on_click"',
-    input: 'input, "inp", "Label", "", "on_input"',
-    toggle: 'toggle, "tog", "Option", false, "on_toggle"',
-    slider: 'slider, "sld", "Value", 0, 0, 10, "on_slider"',
-    progress: 'progress, "prog", 0, 10',
-    badge: 'badge, "bdg", "READY", "ok"',
-    list: 'list, "lst", items',
-    stage: 'stage, "canvas", 320, 160',
-    draw_rect: 'draw_rect, "canvas", 16, 16, 80, 60, "#2C2B28"',
-    draw_circle: 'draw_circle, "canvas", 100, 80, 24, "#D97757"',
-    draw_line: 'draw_line, "canvas", 16, 130, 220, 130, "#6CA97F"',
-    clear_stage: 'clear_stage, "canvas"',
-    set: 'set, "id", value',
-    show: "show",
-    close: "close",
+    Window: 'Window, "App", 640, 480, "Dark"',
+    Title: 'Title, "hdr", "Title"',
+    Text: 'Text, "lbl", "Hello"',
+    Button: 'Button, "btn", "Click", "on_click"',
+    Input: 'Input, "inp", "Label", "", "on_input"',
+    Toggle: 'Toggle, "tog", "Option", False, "on_toggle"',
+    Slider: 'Slider, "sld", "Value", 0, 0, 10, "on_slider"',
+    Progress: 'Progress, "prog", 0, 10',
+    Badge: 'Badge, "bdg", "READY", "Ok"',
+    List: 'List, "lst", items',
+    Stage: 'Stage, "canvas", 320, 160',
+    DrawRect: 'DrawRect, "canvas", 16, 16, 80, 60, "#2C2B28"',
+    DrawCircle: 'DrawCircle, "canvas", 100, 80, 24, "#D97757"',
+    DrawLine: 'DrawLine, "canvas", 16, 130, 220, 130, "#6CA97F"',
+    ClearStage: 'ClearStage, "canvas"',
+    Set: 'Set, "id", value',
+    Show: "Show",
+    Close: "Close",
   };
 
   function isIdentStart(ch) {
-    return (
-      (ch >= "a" && ch <= "z") ||
-      (ch >= "A" && ch <= "Z") ||
-      ch === "_"
-    );
+    return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_";
   }
 
   function isIdentPart(ch) {
@@ -108,12 +118,7 @@
           d[i][j - 1] + 1,
           d[i - 1][j - 1] + cost
         );
-        if (
-          i > 1 &&
-          j > 1 &&
-          a[i - 1] === b[j - 2] &&
-          a[i - 2] === b[j - 1]
-        ) {
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
           best = Math.min(best, d[i - 2][j - 2] + 1);
         }
         d[i][j] = best;
@@ -122,20 +127,29 @@
     return d[m][n];
   }
 
-  function findClosestMatch(word, candidates, forcedMax) {
+  // Exact case-insensitive / snake_case match OR unique closest typo within maxDist
+  function findPascalMatch(word, candidates, forcedMax) {
     const lower = word.toLowerCase();
-    if (lower.length < 3) return null;
-    for (const c of candidates) {
-      if (c === word || c.toLowerCase() === lower) return null;
+    const compact = lower.replace(/_/g, "");
+
+    if (SNAKE_UI_MAP[lower] && candidates.includes(SNAKE_UI_MAP[lower])) {
+      return SNAKE_UI_MAP[lower] === word ? null : SNAKE_UI_MAP[lower];
     }
 
+    // Exact case-insensitive match (e.g. bob -> Bob, neuerfall -> NeuerFall, str -> Str)
+    for (const c of candidates) {
+      if (c === word) return null;
+      if (c.toLowerCase() === lower || c.toLowerCase() === compact) return c;
+    }
+
+    if (lower.length < 3) return null;
     const maxDist = forcedMax ?? (lower.length <= 4 ? 1 : 2);
     let bestWord = null;
     let bestDist = maxDist + 1;
     let tied = false;
 
     for (const cand of candidates) {
-      const dist = editDistance(lower, cand.toLowerCase());
+      const dist = editDistance(compact, cand.toLowerCase());
       if (dist > 0 && dist < bestDist) {
         bestDist = dist;
         bestWord = cand;
@@ -180,23 +194,22 @@
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("//")) continue;
 
-      const eliMatch = /^eli\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
+      const eliMatch = /^(?:Eli|eli)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
       if (eliMatch) vars.add(eliMatch[1]);
 
-      const tomMatch = /^tom\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
+      const tomMatch = /^(?:Tom|tom)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
       if (tomMatch) vars.add(tomMatch[1]);
 
-      const masMatch = /^mas\s+([A-Za-z_][A-Za-z0-9_]*)\s*,[^,]+,/.exec(trimmed);
+      const masMatch = /^(?:Mas|mas)\s+([A-Za-z_][A-Za-z0-9_]*)\s*,[^,]+,/.exec(trimmed);
       if (masMatch) vars.add(masMatch[1]);
 
-      const prodMatch = /^prod\s+([A-Za-z_][A-Za-z0-9_]*)\s*,[^,]+,/.exec(trimmed);
+      const prodMatch = /^(?:Prod|prod)\s+([A-Za-z_][A-Za-z0-9_]*)\s*,[^,]+,/.exec(trimmed);
       if (prodMatch) vars.add(prodMatch[1]);
 
-      const fnMatch = /^neuerfall\s+([A-Za-z_][A-Za-z0-9_]*)(.*)$/.exec(trimmed);
+      const fnMatch = /^(?:NeuerFall|neuerfall)\s+([A-Za-z_][A-Za-z0-9_]*)(.*)$/.exec(trimmed);
       if (fnMatch) {
         funcs.add(fnMatch[1]);
-        const rest = fnMatch[2];
-        const params = rest.split(",");
+        const params = fnMatch[2].split(",");
         for (const p of params) {
           const pm = /^\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(p);
           if (pm) vars.add(pm[1]);
@@ -216,17 +229,17 @@
     if (/^[A-Za-z_]*$/.test(content)) {
       return { kind: "command", prefix: content };
     }
-    if (/^ui\s+([A-Za-z_]*)$/.test(content)) {
-      const m = /^ui\s+([A-Za-z_]*)$/.exec(content);
-      return { kind: "ui", prefix: m[1] };
+    const uiM = /^(?:Peter|peter|Ui|ui)\s+([A-Za-z_]*)$/.exec(content);
+    if (uiM) {
+      return { kind: "ui", prefix: uiM[1] };
     }
-    if (/^bait\s+([A-Za-z_]*)$/.test(content)) {
-      const m = /^bait\s+([A-Za-z_]*)$/.exec(content);
-      return { kind: "bait", prefix: m[1] };
+    const baitM = /^(?:Bait|bait)\s+([A-Za-z_]*)$/.exec(content);
+    if (baitM) {
+      return { kind: "bait", prefix: baitM[1] };
     }
-    if (/:\s*([A-Za-z_]*)$/.test(content)) {
-      const m = /:\s*([A-Za-z_]*)$/.exec(content);
-      return { kind: "type", prefix: m[1] };
+    const typeM = /:\s*([A-Za-z_]*)$/.exec(content);
+    if (typeM) {
+      return { kind: "type", prefix: typeM[1] };
     }
     const wordMatch = /([A-Za-z_][A-Za-z0-9_]*)$/.exec(content);
     return { kind: "expr", prefix: wordMatch ? wordMatch[1] : "" };
@@ -242,40 +255,42 @@
     if (col <= 0) return null;
     if (isInsideStringOrComment(line, col)) return null;
 
-    // Identify word ending right at cursorPos
     let wordEnd = col;
     let wordStart = col;
-    while (wordStart > 0 && isIdentPart(line[wordStart - 1])) {
-      wordStart--;
-    }
+    while (wordStart > 0 && isIdentPart(line[wordStart - 1])) wordStart--;
     const word = line.slice(wordStart, wordEnd);
-    if (word.length < 3) return null;
+    if (word.length < 2) return null;
 
-    // Skip if it's a valid declared function/var name when at expr position
     const ctx = getLineContext(line, wordEnd);
     let replacement = null;
 
     if (ctx.kind === "command") {
       if (KEYWORD_SET.has(word) || symbols.funcs.has(word)) return null;
-      replacement = findClosestMatch(word, KEYWORDS);
+      replacement = findPascalMatch(word, KEYWORDS);
     } else if (ctx.kind === "ui") {
       if (UI_ACTION_SET.has(word)) return null;
-      replacement = findClosestMatch(word, UI_ACTIONS);
+      replacement = findPascalMatch(word, UI_ACTIONS);
     } else if (ctx.kind === "bait") {
-      if (word === "rage") return null;
-      replacement = findClosestMatch(word, ["rage"], 2);
+      if (word === "Rage") return null;
+      replacement = findPascalMatch(word, ["Rage"], 2);
     } else if (ctx.kind === "type") {
       if (TYPE_SET.has(word)) return null;
-      replacement = findClosestMatch(word, TYPES, 1);
+      replacement = findPascalMatch(word, TYPES, 1);
+    } else if (ctx.kind === "expr") {
+      if (word.toLowerCase() === "true" && word !== "True") replacement = "True";
+      else if (word.toLowerCase() === "false" && word !== "False") replacement = "False";
+      else if (line[wordEnd] === "(" || SNAKE_UI_MAP[word.toLowerCase()] === "PeterVal") {
+        if (!BUILTIN_SET.has(word) && !symbols.funcs.has(word)) {
+          replacement = findPascalMatch(word, BUILTINS, 1);
+        }
+      }
     }
 
     if (!replacement || replacement === word) return null;
 
-    const absStart = lineStart + wordStart;
-    const absEnd = lineStart + wordEnd;
     return {
-      start: absStart,
-      end: absEnd,
+      start: lineStart + wordStart,
+      end: lineStart + wordEnd,
       from: word,
       to: replacement,
     };
@@ -297,16 +312,11 @@
       while (lead < line.length && (line[lead] === " " || line[lead] === "\t")) lead++;
       const trimmed = line.slice(lead);
 
-      if (
-        !trimmed ||
-        trimmed.startsWith("#") ||
-        trimmed.startsWith("//")
-      ) {
+      if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("//")) {
         offset += line.length + 1;
         continue;
       }
 
-      // First token
       const cmdMatch = /^([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
       if (cmdMatch) {
         const cmd = cmdMatch[1];
@@ -315,13 +325,24 @@
 
         if (BLOCK_OPENERS.has(cmd)) {
           blockStack.push({ cmd, lineNum });
-        } else if (cmd === "efraumas") {
+        } else if (cmd === "Efraumas") {
           if (blockStack.length > 0) blockStack.pop();
-        } else if (cmd === "ui") {
-          const uiSub = /^ui\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
+        } else if (cmd === "Peter" || cmd === "peter" || cmd === "Ui" || cmd === "ui") {
+          if (cmd !== "Peter") {
+            diagnostics.push({
+              kind: "case",
+              line: lineNum,
+              start: cmdStart,
+              end: cmdEnd,
+              from: cmd,
+              to: "Peter",
+              label: `L${lineNum}: ${cmd} → Peter`,
+            });
+          }
+          const uiSub = /^(?:Peter|peter|Ui|ui)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
           if (uiSub && !UI_ACTION_SET.has(uiSub[1])) {
             const sub = uiSub[1];
-            const suggestion = findClosestMatch(sub, UI_ACTIONS);
+            const suggestion = findPascalMatch(sub, UI_ACTIONS);
             if (suggestion) {
               const sStart = offset + lead + uiSub[0].lastIndexOf(sub);
               diagnostics.push({
@@ -331,15 +352,26 @@
                 end: sStart + sub.length,
                 from: sub,
                 to: suggestion,
-                label: `L${lineNum}: ui ${sub} → ${suggestion}`,
+                label: `L${lineNum}: ${sub} → ${suggestion}`,
               });
             }
           }
-        } else if (cmd === "bait") {
-          const baitSub = /^bait\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
-          if (baitSub && baitSub[1] !== "rage") {
+        } else if (cmd === "Bait" || cmd === "bait") {
+          if (cmd === "bait") {
+            diagnostics.push({
+              kind: "case",
+              line: lineNum,
+              start: cmdStart,
+              end: cmdEnd,
+              from: "bait",
+              to: "Bait",
+              label: `L${lineNum}: bait → Bait`,
+            });
+          }
+          const baitSub = /^(?:Bait|bait)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
+          if (baitSub && baitSub[1] !== "Rage") {
             const sub = baitSub[1];
-            const suggestion = findClosestMatch(sub, ["rage"], 2);
+            const suggestion = findPascalMatch(sub, ["Rage"], 2);
             if (suggestion) {
               const sStart = offset + lead + baitSub[0].lastIndexOf(sub);
               diagnostics.push({
@@ -349,12 +381,12 @@
                 end: sStart + sub.length,
                 from: sub,
                 to: suggestion,
-                label: `L${lineNum}: bait ${sub} → ${suggestion}`,
+                label: `L${lineNum}: ${sub} → ${suggestion}`,
               });
             }
           }
         } else if (!KEYWORD_SET.has(cmd) && !symbols.funcs.has(cmd)) {
-          const suggestion = findClosestMatch(cmd, KEYWORDS);
+          const suggestion = findPascalMatch(cmd, KEYWORDS);
           if (suggestion) {
             diagnostics.push({
               kind: "typo",
@@ -365,11 +397,13 @@
               to: suggestion,
               label: `L${lineNum}: ${cmd} → ${suggestion}`,
             });
+            if (BLOCK_OPENERS.has(suggestion)) blockStack.push({ cmd: suggestion, lineNum });
+            else if (suggestion === "Efraumas" && blockStack.length > 0) blockStack.pop();
           }
         }
       }
 
-      // Check `:type` typos (outside strings)
+      // Check `:Type` casing & typos (outside strings)
       let quote = null;
       for (let i = lead; i < line.length; i++) {
         const ch = line[i];
@@ -386,7 +420,7 @@
           const tm = /^\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(line.slice(i + 1));
           if (tm && !TYPE_SET.has(tm[1])) {
             const typ = tm[1];
-            const suggestion = findClosestMatch(typ, TYPES, 1);
+            const suggestion = findPascalMatch(typ, TYPES, 1);
             if (suggestion) {
               const tStart = offset + i + 1 + tm[0].lastIndexOf(typ);
               diagnostics.push({
@@ -403,40 +437,64 @@
         }
       }
 
-      // Check unknown identifier typos in expressions (skip eli/tom/neuerfall declaration lines' target name)
+      // Check lowercase booleans, lowercase builtins, and var typos in expressions
       const knownIds = [...symbols.vars, ...symbols.funcs, ...BUILTINS];
-      if (knownIds.length > 0 && !/^(eli|tom|neuerfall)\s/.test(trimmed)) {
-        let q = null;
-        let inFirst = true;
-        for (let i = lead; i < line.length; i++) {
-          const ch = line[i];
-          if (q) {
-            if (ch === "\\" && i + 1 < line.length) i++;
-            else if (ch === q) q = null;
-            continue;
-          }
-          if (ch === '"' || ch === "'") {
-            q = ch;
-            inFirst = false;
-            continue;
-          }
-          if (isIdentStart(ch)) {
-            let j = i + 1;
-            while (j < line.length && isIdentPart(line[j])) j++;
-            const word = line.slice(i, j);
-            if (!inFirst) {
+      let q = null;
+      let inFirst = true;
+      for (let i = lead; i < line.length; i++) {
+        const ch = line[i];
+        if (q) {
+          if (ch === "\\" && i + 1 < line.length) i++;
+          else if (ch === q) q = null;
+          continue;
+        }
+        if (ch === '"' || ch === "'") {
+          q = ch;
+          inFirst = false;
+          continue;
+        }
+        if (isIdentStart(ch)) {
+          let j = i + 1;
+          while (j < line.length && isIdentPart(line[j])) j++;
+          const word = line.slice(i, j);
+          const nextCh = line[j];
+          if (!inFirst) {
+            if (word === "true" || word === "false") {
+              const target = word === "true" ? "True" : "False";
+              diagnostics.push({
+                kind: "case",
+                line: lineNum,
+                start: offset + i,
+                end: offset + j,
+                from: word,
+                to: target,
+                label: `L${lineNum}: ${word} → ${target}`,
+              });
+            } else if (nextCh === "(" && !BUILTIN_SET.has(word) && !symbols.funcs.has(word)) {
+              const bMatch = findPascalMatch(word, BUILTINS, 1);
+              if (bMatch) {
+                diagnostics.push({
+                  kind: "typo",
+                  line: lineNum,
+                  start: offset + i,
+                  end: offset + j,
+                  from: word,
+                  to: bMatch,
+                  label: `L${lineNum}: ${word}() → ${bMatch}()`,
+                });
+              }
+            } else if (!/^(?:Eli|eli|Tom|tom|NeuerFall|neuerfall)\s/.test(trimmed)) {
               const isKnown =
                 KEYWORD_SET.has(word) ||
                 UI_ACTION_SET.has(word) ||
                 TYPE_SET.has(word) ||
+                BOOL_SET.has(word) ||
                 BUILTIN_SET.has(word) ||
                 symbols.vars.has(word) ||
                 symbols.funcs.has(word) ||
-                word === "true" ||
-                word === "false" ||
-                word === "rage";
-              if (!isKnown && word.length >= 4) {
-                const suggestion = findClosestMatch(word, knownIds, 1);
+                word === "Rage";
+              if (!isKnown && word.length >= 4 && knownIds.length > 0) {
+                const suggestion = findPascalMatch(word, knownIds, 1);
                 if (suggestion) {
                   diagnostics.push({
                     kind: "var_typo",
@@ -445,16 +503,14 @@
                     end: offset + j,
                     from: word,
                     to: suggestion,
-                    label: isDe
-                      ? `L${lineNum}: ${word} → ${suggestion}?`
-                      : `L${lineNum}: ${word} → ${suggestion}?`,
+                    label: `L${lineNum}: ${word} → ${suggestion}?`,
                   });
                 }
               }
             }
-            inFirst = false;
-            i = j - 1;
           }
+          inFirst = false;
+          i = j - 1;
         }
       }
 
@@ -463,15 +519,15 @@
 
     if (blockStack.length > 0) {
       const missing = blockStack.length;
-      const tail = "\n" + Array(missing).fill("efraumas").join("\n");
+      const tail = "\n" + Array(missing).fill("Efraumas").join("\n");
       diagnostics.push({
         kind: "unclosed",
         line: blockStack[blockStack.length - 1].lineNum,
         missingCount: missing,
         appendText: tail,
         label: isDe
-          ? `${missing}× fehlendes efraumas ergänzen`
-          : `Append ${missing} missing efraumas`,
+          ? `${missing}× fehlendes Efraumas ergänzen`
+          : `Append ${missing} missing Efraumas`,
       });
     }
 
@@ -490,13 +546,14 @@
     const ctx = getLineContext(line, col);
     const prefix = ctx.prefix || "";
     const lowerPrefix = prefix.toLowerCase();
+    const compactPrefix = lowerPrefix.replace(/_/g, "");
     const symbols = collectSymbols(text);
     const items = [];
 
     if (ctx.kind === "command") {
       if (prefix.length < 1) return null;
       for (const kw of KEYWORDS) {
-        if (kw.startsWith(lowerPrefix) && kw !== prefix) {
+        if (kw.toLowerCase().startsWith(lowerPrefix) && kw !== prefix) {
           items.push({ label: kw, insert: kw, detail: "keyword" });
         }
       }
@@ -507,27 +564,35 @@
       }
     } else if (ctx.kind === "ui") {
       for (const act of UI_ACTIONS) {
-        if (act.startsWith(lowerPrefix) && act !== prefix) {
+        if (
+          (act.toLowerCase().startsWith(lowerPrefix) ||
+            act.toLowerCase().startsWith(compactPrefix)) &&
+          act !== prefix
+        ) {
           items.push({
             label: act,
             insert: UI_TEMPLATES[act] || act,
-            detail: "ui action",
+            detail: "Peter action",
           });
         }
       }
     } else if (ctx.kind === "bait") {
-      if ("rage".startsWith(lowerPrefix) && prefix !== "rage") {
-        items.push({ label: "rage", insert: 'rage, "why?"', detail: "crash" });
+      if ("rage".startsWith(lowerPrefix) && prefix !== "Rage") {
+        items.push({ label: "Rage", insert: 'Rage, "why?"', detail: "crash" });
       }
     } else if (ctx.kind === "type") {
       for (const t of TYPES) {
-        if (t.startsWith(lowerPrefix) && t !== prefix) {
+        if (t.toLowerCase().startsWith(lowerPrefix) && t !== prefix) {
           items.push({ label: t, insert: t, detail: "type" });
         }
       }
     } else if (ctx.kind === "expr" && prefix.length >= 2) {
       for (const b of BUILTINS) {
-        if (b.startsWith(lowerPrefix) && b !== prefix) {
+        if (
+          (b.toLowerCase().startsWith(lowerPrefix) ||
+            b.toLowerCase().startsWith(compactPrefix)) &&
+          b !== prefix
+        ) {
           items.push({ label: `${b}()`, insert: `${b}(`, detail: "builtin" });
         }
       }
@@ -541,8 +606,8 @@
           items.push({ label: fn, insert: fn, detail: "fn" });
         }
       }
-      for (const boolLit of ["true", "false"]) {
-        if (boolLit.startsWith(lowerPrefix) && boolLit !== prefix) {
+      for (const boolLit of BOOLS) {
+        if (boolLit.toLowerCase().startsWith(lowerPrefix) && boolLit !== prefix) {
           items.push({ label: boolLit, insert: boolLit, detail: "bool" });
         }
       }
@@ -571,7 +636,7 @@
   function applyDedentIfEfraumas(text, cursorPos) {
     const lineStart = text.lastIndexOf("\n", cursorPos - 1) + 1;
     const before = text.slice(lineStart, cursorPos);
-    const m = /^(  +)(efraumas)$/.exec(before);
+    const m = /^(  +)(Efraumas)$/.exec(before);
     if (!m) return null;
     const newIndent = m[1].slice(2);
     return {

@@ -1,40 +1,40 @@
 (() => {
   "use strict";
 
-  const BLOCK_KW = new Set(["fall", "veganos", "neuerfall", "efraumas", "veg"]);
-  const CMD_KW = new Set(["bob", "eli", "mas", "prod", "tom", "ui"]);
-  const RAGE_KW = new Set(["bait", "rage"]);
-  const TYPE_KW = new Set(["str", "int", "bool", "list", "any"]);
+  const BLOCK_KW = new Set(["Fall", "Veganos", "NeuerFall", "Efraumas", "Veg"]);
+  const CMD_KW = new Set(["Bob", "Eli", "Mas", "Prod", "Tom", "Peter"]);
+  const RAGE_KW = new Set(["Bait", "Rage"]);
+  const TYPE_KW = new Set(["Str", "Int", "Bool", "List", "Any"]);
   const BUILTINS = new Set([
-    "len",
-    "has",
-    "find",
-    "insert",
-    "remove",
-    "pick",
-    "int",
-    "str",
-    "ui_val",
+    "Len",
+    "Has",
+    "Find",
+    "Insert",
+    "Remove",
+    "Pick",
+    "Int",
+    "Str",
+    "PeterVal",
   ]);
   const UI_ACTIONS = new Set([
-    "window",
-    "title",
-    "text",
-    "button",
-    "input",
-    "toggle",
-    "slider",
-    "progress",
-    "badge",
-    "list",
-    "stage",
-    "draw_rect",
-    "draw_circle",
-    "draw_line",
-    "clear_stage",
-    "set",
-    "show",
-    "close",
+    "Window",
+    "Title",
+    "Text",
+    "Button",
+    "Input",
+    "Toggle",
+    "Slider",
+    "Progress",
+    "Badge",
+    "List",
+    "Stage",
+    "DrawRect",
+    "DrawCircle",
+    "DrawLine",
+    "ClearStage",
+    "Set",
+    "Show",
+    "Close",
   ]);
 
   function pushSpan(frag, cls, text) {
@@ -50,11 +50,7 @@
   }
 
   function isIdentStart(ch) {
-    return (
-      (ch >= "a" && ch <= "z") ||
-      (ch >= "A" && ch <= "Z") ||
-      ch === "_"
-    );
+    return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_";
   }
 
   function isIdentPart(ch) {
@@ -69,11 +65,9 @@
     let i = 0;
     const len = line.length;
 
-    // Leading whitespace
     while (i < len && (line[i] === " " || line[i] === "\t")) i++;
     if (i > 0) pushSpan(frag, "", line.slice(0, i));
 
-    // Full-line comment or shebang
     if (i < len && (line[i] === "#" || (line[i] === "/" && line[i + 1] === "/"))) {
       pushSpan(frag, "hl-comment", line.slice(i));
       return;
@@ -95,7 +89,6 @@
         continue;
       }
 
-      // String literal ("..." or '...')
       if (ch === '"' || ch === "'") {
         const quote = ch;
         let j = i + 1;
@@ -119,7 +112,6 @@
         continue;
       }
 
-      // Numbers (including negative literal like -1)
       if (isDigit(ch) || (ch === "-" && i + 1 < len && isDigit(line[i + 1]))) {
         let j = i + 1;
         while (j < len && isDigit(line[j])) j++;
@@ -132,7 +124,6 @@
         continue;
       }
 
-      // Two-char comparison operators
       if (
         (ch === "=" || ch === "!" || ch === "<" || ch === ">") &&
         line[i + 1] === "="
@@ -144,7 +135,6 @@
         continue;
       }
 
-      // Single-char punctuation & operators
       if ("[],():<>=+-*/".includes(ch)) {
         pushSpan(frag, "hl-punct", ch);
         i++;
@@ -155,7 +145,6 @@
         continue;
       }
 
-      // Identifiers & keywords
       if (isIdentStart(ch)) {
         let j = i + 1;
         while (j < len && isIdentPart(line[j])) j++;
@@ -167,21 +156,21 @@
           cls = "hl-type";
         } else if (expectUiAction && UI_ACTIONS.has(word)) {
           cls = "hl-ui-sub";
-        } else if (expectRage && word === "rage") {
+        } else if (expectRage && word === "Rage") {
           cls = "hl-kw-rage";
         } else if (isFirstToken) {
-          if (word === "bait") {
+          if (word === "Bait") {
             cls = "hl-kw-rage";
             expectRage = true;
           } else if (BLOCK_KW.has(word)) {
             cls = "hl-kw-block";
           } else if (CMD_KW.has(word)) {
             cls = "hl-kw-cmd";
-            if (word === "ui") expectUiAction = true;
+            if (word === "Peter") expectUiAction = true;
           } else if (nextChar === "(" || BUILTINS.has(word)) {
             cls = "hl-builtin";
           }
-        } else if (word === "true" || word === "false") {
+        } else if (word === "True" || word === "False") {
           cls = "hl-num";
         } else if (BUILTINS.has(word) || nextChar === "(") {
           cls = "hl-builtin";
@@ -192,13 +181,12 @@
         pushSpan(frag, cls, word);
         i = j;
         if (isFirstToken) isFirstToken = false;
-        if (word !== "ui") expectUiAction = false;
-        if (word !== "bait") expectRage = false;
+        if (word !== "Peter") expectUiAction = false;
+        if (word !== "Bait") expectRage = false;
         expectType = false;
         continue;
       }
 
-      // Any other character (UTF-8, symbols)
       pushSpan(frag, "", ch);
       i++;
       isFirstToken = false;
@@ -219,7 +207,6 @@
       tokenizeLine(frag, lines[idx]);
     }
 
-    // Preserve height when the textarea ends with a trailing newline
     if (text.endsWith("\n")) {
       frag.appendChild(document.createTextNode("\n"));
     }

@@ -1,0 +1,121 @@
+# jvstus v0.5.0
+
+> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.25 with a native Wayland + 2D software framebuffer UI library (`Peter`) and Scratch-style 1-based lists/layers.
+
+Website / Online IDE: https://jvstus.xenoo.dev/
+Docs (DE / EN): https://jvstus.xenoo.dev/docs
+Run API: POST https://jvstus.xenoo.dev/api/run (JSON: `{ "code": "...", "stdin": [], "events": [], "seed": 42 }`)
+Health API: GET https://jvstus.xenoo.dev/api/health -> `{"ok":true,"version":"0.5.0"}`
+Repository: https://github.com/cinderflaer/jvstus
+
+## Strict Syntax Rules (v0.5.0)
+
+1. One statement per line (`\n` or `\r\n`). Blank lines and `#` / `//` full-line comments are ignored.
+2. Space separates the command from its arguments; comma separates multiple arguments.
+3. **Strict PascalCase**: lowercase keywords, types, booleans, builtins, and `Peter` subcommands are rejected as errors.
+4. Literals: `"double"` or `'single'` strings (`\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers, `True` / `False`, lists `[...]`.
+5. Comparison operators (in `Fall` and `Veganos`): `==`, `!=`, `<`, `<=`, `>`, `>=`.
+
+## Keywords (12)
+
+- `Bob <expr>[, <expr>...]` — Print values joined by spaces with a trailing newline.
+- `Eli <name>[: <Type>], <expr>` — Define or update a variable.
+- `Eli <list>[<i>]..., <expr>` — Write to a 1-based layer/column slot (auto-grows up to 100,000; empty slots return `""`).
+- `Mas <var>, <rhs>` / `Mas <dst>, <a>, <b>` — Add ints (negative subtracts), concatenate strings, or append/concat lists.
+- `Prod <var>, <rhs>` / `Prod <dst>, <a>, <b>` — Multiply 64-bit integers (overflow-checked).
+- `Fall <cond>` ... `Efraumas` — Conditional block (`Bool` expression or `<left>, <op>, <right>`).
+- `Veganos [<cond>]` ... `Efraumas` — Scratch loop: forever (`Veganos`), repeat-N (`Veganos 100`), or while. Exit with `Veg`.
+- `Efraumas` — Close the innermost `Fall`, `Veganos`, or `NeuerFall` block.
+- `NeuerFall <name>[, <param>[: <Type>]...]` ... `Efraumas` — Define a function (call as `name(a, b)` or `name a, b`).
+- `Veg [<expr>]` — Return from function or exit script (`0..=255` sets exit code).
+- `Tom <name>[, <prompt>]` — Read one line from stdin into a variable.
+- `Bait Rage[, <msg>...]` — Crash immediately with `RuntimeError` (`exit_code: 1`).
+- `Peter <Subcommand>[, <expr>...]` — Build and control native Wayland / Web Preview windows & widgets.
+
+## Type Tags (5)
+
+`Str`, `Int`, `Bool`, `List`, `Any`
+
+## Booleans (2)
+
+`True`, `False`
+
+## Builtin Reporter Functions (9)
+
+- `Len(x)` — List length or UTF-8 character count of a string.
+- `Has(list, v)` — `True` if `v` is in `list`.
+- `Find(list, v)` — 1-based index of `v`, or `0` if absent.
+- `Insert(list, i, v)` — Return copy with `v` inserted at 1-based index `i`.
+- `Remove(list, i)` — Return copy with item at 1-based index `i` removed.
+- `Pick(a, b)` — Random integer in `[a, b]`.
+- `Int(x)` / `Str(x)` — Type conversions.
+- `PeterVal(id)` — Current value of a `Peter` UI widget by string `id`.
+
+## `Peter` Native UI Subcommands (18)
+
+- `Peter Window, title, width, height[, "Dark"|"Light"]`
+- `Peter Title, id, text`
+- `Peter Text, id, expr`
+- `Peter Button, id, label, "handler_fn"`
+- `Peter Input, id, label, initial, "handler_fn"`
+- `Peter Toggle, id, label, checked_bool, "handler_fn"`
+- `Peter Slider, id, label, val, min, max, "handler_fn"`
+- `Peter Progress, id, val, max`
+- `Peter Badge, id, text[, "Neutral"|"Accent"|"Ok"|"Warn"|"Danger"]`
+- `Peter List, id, list_expr`
+- `Peter Stage, id, width, height`
+- `Peter DrawRect, stage_id, x, y, w, h, "#RRGGBB"`
+- `Peter DrawCircle, stage_id, cx, cy, r, "#RRGGBB"`
+- `Peter DrawLine, stage_id, x1, y1, x2, y2, "#RRGGBB"`
+- `Peter ClearStage, stage_id`
+- `Peter Set, id, value_expr`
+- `Peter Show` (0 extra args)
+- `Peter Close` (0 extra args)
+
+## Example 1: Scratch Layers & Builtins
+
+```jvstus
+#!/usr/bin/env jvstus
+Eli regal: List, []
+Eli regal[23], "Hallo Ebene 23"
+Bob "Layer 23:", regal[23], "Len:", Len(regal)
+
+Eli welt: List, []
+Eli welt[23][4], "Diamant"
+Bob "23x4:", welt[23][4]
+
+Eli bag: List, ["Bread", "Apple"]
+Mas bag, "Compass"
+Bob "Has Apple:", Has(bag, "Apple"), "Find Compass:", Find(bag, "Compass")
+Bob "Dice:", Pick(1, 6)
+Veg 0
+```
+
+## Example 2: `Peter` Native UI + Stage
+
+```jvstus
+#!/usr/bin/env jvstus
+NeuerFall on_ping
+  Peter Set, "status", "PINGED"
+  Peter DrawCircle, "stage", 120, 50, 22, "#D97757"
+  Bob "button clicked!"
+Efraumas
+
+Peter Window, "Mini Studio", 420, 280, "Dark"
+Peter Title, "hdr", "Hello Peter UI"
+Peter Badge, "status", "READY", "Ok"
+Peter Button, "btn", "Draw Circle", "on_ping"
+Peter Stage, "stage", 240, 100
+Peter DrawRect, "stage", 10, 10, 220, 80, "#2C2B28"
+Peter Show
+```
+
+## CLI Modes
+
+- `./jvstus script.jvstus` — Run file (supports `#!/usr/bin/env jvstus` shebang)
+- `./jvstus -e 'Bob "hi"'` — Run inline snippet
+- `./jvstus -` — Read program from stdin
+- `./jvstus --repl` — Interactive REPL
+- `./jvstus --web-json` — JSON sandbox mode (200,000 step limit, headless `Peter`)
+- `./jvstus -v` — Print version (`jvstus 0.5.0`)
+- `./jvstus -h` — Print help

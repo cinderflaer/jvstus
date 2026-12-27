@@ -265,7 +265,9 @@ function serveStatic(reqPath, res) {
   const relative =
     cleanPath === "/" || cleanPath === "/docs" || cleanPath === "/docs/"
       ? "index.html"
-      : cleanPath.replace(/^\/+/, "");
+      : cleanPath === "/llm.txt"
+        ? "llms.txt"
+        : cleanPath.replace(/^\/+/, "");
   const resolved = path.resolve(PUBLIC_DIR, relative);
 
   if (!resolved.startsWith(PUBLIC_DIR + path.sep) && resolved !== PUBLIC_DIR) {
@@ -302,7 +304,7 @@ const server = http.createServer(async (req, res) => {
   const urlPath = (req.url || "/").split("?")[0];
 
   if (req.method === "GET" && urlPath === "/api/health") {
-    sendJson(res, 200, { ok: true, version: "0.4.0" });
+    sendJson(res, 200, { ok: true, version: "0.5.0" });
     return;
   }
 
