@@ -404,8 +404,11 @@ test "ui_all_actions" {
     assert parse_line("Peter Set, \"t\", \"New\"", 16)? == .Some(.Ui { action: .Set, args: [.StrLit("t"), .StrLit("New")], line: 16 })
     assert parse_line("Peter OnKey, \"w\", \"OnUp\"", 17)? == .Some(.Ui { action: .OnKey, args: [.StrLit("w"), .StrLit("OnUp")], line: 17 })
     assert parse_line("Peter OnKey, \"Any\", \"OnKey\"", 18)? == .Some(.Ui { action: .OnKey, args: [.StrLit("Any"), .StrLit("OnKey")], line: 18 })
-    assert parse_line("Peter Show", 19)? == .Some(.Ui { action: .Show, args: [], line: 19 })
-    assert parse_line("Peter Close", 20)? == .Some(.Ui { action: .Close, args: [], line: 20 })
+    assert parse_line("Peter OnMouse, \"MoveDraw\"", 19)? == .Some(.Ui { action: .OnMouse, args: [.StrLit("MoveDraw")], line: 19 })
+    assert parse_line("Peter OnClick, \"StartDraw\"", 20)? == .Some(.Ui { action: .OnClick, args: [.StrLit("StartDraw")], line: 20 })
+    assert parse_line("Peter OnMouseUp, \"StopDraw\"", 21)? == .Some(.Ui { action: .OnMouseUp, args: [.StrLit("StopDraw")], line: 21 })
+    assert parse_line("Peter Show", 22)? == .Some(.Ui { action: .Show, args: [], line: 22 })
+    assert parse_line("Peter Close", 23)? == .Some(.Ui { action: .Close, args: [], line: 23 })
 }
 
 test "aley_all_actions" {

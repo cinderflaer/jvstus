@@ -682,6 +682,9 @@ priv fn parse_ui_action(s: str, line_no: u64, col: u64) -> UiAction fails { Pars
     if (s == "ClearStage") { return .ClearStage }
     if (s == "Set") { return .Set }
     if (s == "OnKey") { return .OnKey }
+    if (s == "OnMouse") { return .OnMouse }
+    if (s == "OnClick") { return .OnClick }
+    if (s == "OnMouseUp") { return .OnMouseUp }
     if (s == "Show") { return .Show }
     if (s == "Close") { return .Close }
     fail ParseError {
