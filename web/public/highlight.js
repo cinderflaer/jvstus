@@ -43,6 +43,7 @@
     "SysArgs", "SysOs", "SysVersion", "SysCwd",
     "AleyX", "AleyY", "AleyAngle",
     "LastKey",
+    "MouseX", "MouseY", "MouseDown",
   ]);
   const ALEY_ACTIONS = new Set([
     "Down", "Up", "Clear", "Color", "Size", "Move", "Turn", "Angle", "GoTo", "Stamp", "Home", "Bg",
@@ -65,6 +66,9 @@
     "ClearStage",
     "Set",
     "OnKey",
+    "OnMouse",
+    "OnClick",
+    "OnMouseUp",
     "Show",
     "Close",
   ]);

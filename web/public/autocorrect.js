@@ -70,6 +70,9 @@
     "ClearStage",
     "Set",
     "OnKey",
+    "OnMouse",
+    "OnClick",
+    "OnMouseUp",
     "Show",
     "Close",
   ];
@@ -94,6 +97,7 @@
     "SysArgs", "SysOs", "SysVersion", "SysCwd",
     "AleyX", "AleyY", "AleyAngle",
     "LastKey",
+    "MouseX", "MouseY", "MouseDown",
   ];
   const BUILTIN_SET = new Set(BUILTINS);
 
@@ -115,6 +119,12 @@
     aley_angle: "AleyAngle",
     last_key: "LastKey",
     on_key: "OnKey",
+    on_mouse: "OnMouse",
+    on_click: "OnClick",
+    on_mouse_up: "OnMouseUp",
+    mouse_x: "MouseX",
+    mouse_y: "MouseY",
+    mouse_down: "MouseDown",
     ui: "Peter",
   };
 
@@ -136,6 +146,9 @@
     ClearStage: 'ClearStage, "canvas"',
     Set: 'Set, "id", value',
     OnKey: 'OnKey, "Up", "on_up"',
+    OnMouse: 'OnMouse, "MoveDraw"',
+    OnClick: 'OnClick, "StartDraw"',
+    OnMouseUp: 'OnMouseUp, "StopDraw"',
     Show: "Show",
     Close: "Close",
   };

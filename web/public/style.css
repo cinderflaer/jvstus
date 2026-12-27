@@ -1270,6 +1270,21 @@ select {
   height: auto;
 }
 
+.w-stage-canvas.mouse-active {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.mouse-hud {
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--nw-muted);
+  background: var(--nw-surface);
+  border-top: 1px solid var(--nw-border);
+  text-align: right;
+}
+
 .key-bar {
   display: flex;
   flex-direction: column;

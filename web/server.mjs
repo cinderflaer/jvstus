@@ -21,7 +21,7 @@ const MAX_VFS_FILES = 64;
 const MAX_VFS_PATH_CHARS = 128;
 const MAX_VFS_FILE_CHARS = 32768;
 const MAX_VFS_TOTAL_BYTES = 65536;
-const MAX_EVENTS = 256;
+const MAX_EVENTS = 1024;
 const EXEC_TIMEOUT_MS = 2000;
 const EXEC_MAX_BUFFER = 512 * 1024;
 
@@ -1070,7 +1070,7 @@ const server = http.createServer(async (req, res) => {
   const urlPath = parsedUrl.pathname;
 
   if (req.method === "GET" && urlPath === "/api/health") {
-    sendJson(res, 200, { ok: true, version: "0.8.1" });
+    sendJson(res, 200, { ok: true, version: "0.8.2" });
     return;
   }
 

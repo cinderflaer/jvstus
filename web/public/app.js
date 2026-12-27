@@ -2,6 +2,59 @@
   "use strict";
 
   const PRESETS = {
+    aley_paint: `#!/usr/bin/env jvstus
+# Freehand Mouse Painting with Aley + Peter OnMouse (jvstus v0.8.2)
+
+NeuerFall StartDraw, X, Y
+  Aley Up
+  Aley GoTo, X, Y
+  Aley Down
+  Aley Stamp
+  Mas lbl, "Drawing at ", Str(X), ", ", Str(Y)
+  Peter Set, "hud", lbl
+Efraumas
+
+NeuerFall MoveDraw, X, Y
+  Fall MouseDown()
+    Aley GoTo, X, Y
+    Mas lbl, "Mouse ", Str(X), ", ", Str(Y)
+    Peter Set, "hud", lbl
+  Efraumas
+Efraumas
+
+NeuerFall StopDraw
+  Aley Up
+Efraumas
+
+NeuerFall ColorCoral
+  Aley Color, "#D97757"
+Efraumas
+NeuerFall ColorMint
+  Aley Color, "#6CA97F"
+Efraumas
+NeuerFall ColorSky
+  Aley Color, "#7FB4CA"
+Efraumas
+NeuerFall ClearAll
+  Aley Clear
+Efraumas
+
+Peter Window, "Aley Mouse Paint", 520, 440, "Dark"
+Peter Title, "hdr", "Drag on canvas to paint!"
+Peter Text, "hud", "Click & drag to draw freehand"
+Peter Button, "c1", "Coral", "ColorCoral"
+Peter Button, "c2", "Mint", "ColorMint"
+Peter Button, "c3", "Sky", "ColorSky"
+Peter Button, "clr", "Clear", "ClearAll"
+Peter Stage, "canvas", 460, 260
+Aley Bg, "#141312"
+Aley Size, 4
+Aley Color, "#D97757"
+Peter OnClick, "StartDraw"
+Peter OnMouse, "MoveDraw"
+Peter OnMouseUp, "StopDraw"
+Peter Show`,
+
     aley_draw: `#!/usr/bin/env jvstus
 # Interactive WASD / Arrow Keys Aley Etch-a-Sketch (jvstus v0.8.1)
 
@@ -757,7 +810,7 @@ Bob "Unreachable"`,
     pushEventAndRun({ type: "key", id: "", value: k });
   });
 
-  loadPreset("aley_draw");
+  loadPreset("aley_paint");
     });
 
     empty.append(title, hint, btn);
@@ -766,7 +819,7 @@ Bob "Unreachable"`,
 
   function pushEventAndRun(ev) {
     events.push(ev);
-    if (events.length > 256) events = events.slice(events.length - 256);
+    if (events.length > 1024) events = events.slice(events.length - 1024);
     updateEventBadge();
     executeProgram();
   }
@@ -854,7 +907,7 @@ Bob "Unreachable"`,
     }
   }
 
-  function renderWidget(w, pen) {
+  function renderWidget(w, pen, mouse) {
     const kind = String(w.kind || w.type || "").toLowerCase();
 
     if (kind === "title") {
@@ -1064,6 +1117,67 @@ Bob "Unreachable"`,
       canvas.className = "w-stage-canvas";
       drawStageCanvas(canvas, w, pen);
       wrap.appendChild(canvas);
+
+      const hasMouse =
+        mouse && (mouse.on_move || mouse.on_click || mouse.on_up);
+      if (hasMouse) {
+        canvas.classList.add("mouse-active");
+        const hud = document.createElement("div");
+        hud.className = "mouse-hud";
+        hud.textContent = `Mouse: ${Number(mouse.x) || 0}, ${Number(mouse.y) || 0}${mouse.down ? " · down" : ""}`;
+        wrap.appendChild(hud);
+
+        const toCanvasXY = (e) => {
+          const rect = canvas.getBoundingClientRect();
+          const sx = rect.width > 0 ? canvas.width / rect.width : 1;
+          const sy = rect.height > 0 ? canvas.height / rect.height : 1;
+          return {
+            x: Math.max(0, Math.min(canvas.width, Math.round((e.clientX - rect.left) * sx))),
+            y: Math.max(0, Math.min(canvas.height, Math.round((e.clientY - rect.top) * sy))),
+          };
+        };
+
+        let lastMoveAt = 0;
+        let lastMoveX = -999;
+        let lastMoveY = -999;
+        let localDown = Boolean(mouse.down);
+
+        canvas.addEventListener("pointerdown", (e) => {
+          const pt = toCanvasXY(e);
+          localDown = true;
+          lastMoveAt = Date.now();
+          lastMoveX = pt.x;
+          lastMoveY = pt.y;
+          hud.textContent = `Mouse: ${pt.x}, ${pt.y} · down`;
+          if (mouse.on_click) {
+            pushEventAndRun({ type: "mouse_down", id: String(w.id), value: `${pt.x},${pt.y}` });
+          }
+        });
+
+        canvas.addEventListener("pointermove", (e) => {
+          const pt = toCanvasXY(e);
+          hud.textContent = `Mouse: ${pt.x}, ${pt.y}${localDown ? " · down" : ""}`;
+          if (!mouse.on_move) return;
+          if (mouse.on_click && !localDown) return;
+          const now = Date.now();
+          const dist = Math.hypot(pt.x - lastMoveX, pt.y - lastMoveY);
+          if (dist < 6 && now - lastMoveAt < 50) return;
+          lastMoveAt = now;
+          lastMoveX = pt.x;
+          lastMoveY = pt.y;
+          pushEventAndRun({ type: "mouse_move", id: String(w.id), value: `${pt.x},${pt.y}` });
+        });
+
+        canvas.addEventListener("pointerup", (e) => {
+          const pt = toCanvasXY(e);
+          localDown = false;
+          hud.textContent = `Mouse: ${pt.x}, ${pt.y}`;
+          if (mouse.on_up) {
+            pushEventAndRun({ type: "mouse_up", id: String(w.id), value: `${pt.x},${pt.y}` });
+          }
+        });
+      }
+
       return wrap;
     }
 
@@ -1130,7 +1244,7 @@ Bob "Unreachable"`,
 
     const widgets = Array.isArray(ui.widgets) ? ui.widgets : [];
     for (const w of widgets) {
-      const node = renderWidget(w, ui.pen || null);
+      const node = renderWidget(w, ui.pen || null, ui.mouse || null);
       if (node) content.appendChild(node);
     }
 
@@ -2129,7 +2243,7 @@ Bob "Unreachable"`,
     pushEventAndRun({ type: "key", id: "", value: k });
   });
 
-  loadPreset("aley_draw");
+  loadPreset("aley_paint");
     });
   }
 
@@ -2232,7 +2346,7 @@ Bob "Unreachable"`,
     pushEventAndRun({ type: "key", id: "", value: k });
   });
 
-  loadPreset("aley_draw");
+  loadPreset("aley_paint");
   scheduleDiagnostics();
 
   const initialRoom = new URLSearchParams(window.location.search).get("room");
