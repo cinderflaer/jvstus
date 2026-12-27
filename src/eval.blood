@@ -632,7 +632,7 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
 }
 
 priv fn is_builtin_fn(name: str) -> bool {
-    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Keys" || name == "Values" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf" || name == "AleyX" || name == "AleyY" || name == "AleyAngle"
+    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Keys" || name == "Values" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf" || name == "AleyX" || name == "AleyY" || name == "AleyAngle" || name == "LastKey"
 }
 
 priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
@@ -865,6 +865,10 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
     if (name == "AleyAngle") {
         expect_arity(name, args, 0, line)?
         return .Int(aley_round_i64(env.ui.pen.angle))
+    }
+    if (name == "LastKey") {
+        expect_arity(name, args, 0, line)?
+        return .Str(env.ui.last_key.clone())
     }
     if (name == "PeterVal") {
         expect_arity(name, args, 1, line)?
@@ -1322,6 +1326,12 @@ priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u
             expect_ui_arity_exact("show", n, 0, line)?
             env.ui.open = true
             env.ui.layout()
+        }
+        .OnKey => {
+            expect_ui_arity_exact("on_key", n, 2, line)?
+            let key = expect_ui_str(vals, 0, "on_key", line)?
+            let handler = expect_ui_str(vals, 1, "on_key", line)?
+            env.ui.bind_key(key, handler)
         }
     }
 }

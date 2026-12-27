@@ -1,0 +1,82 @@
+#!/usr/bin/env jvstus
+# Interactive WASD / Arrow-key Aley Etch-a-Sketch (v0.8.1)
+# Controls: W/A/S/D or Arrows = draw, Space = stamp, c = clear, 1/2/3 = color
+
+NeuerFall MoveUp
+  Aley Angle, 270
+  Aley Move, 16
+  Peter Set, "status", LastKey()
+Efraumas
+
+NeuerFall MoveDown
+  Aley Angle, 90
+  Aley Move, 16
+  Peter Set, "status", LastKey()
+Efraumas
+
+NeuerFall MoveLeft
+  Aley Angle, 180
+  Aley Move, 16
+  Peter Set, "status", LastKey()
+Efraumas
+
+NeuerFall MoveRight
+  Aley Angle, 0
+  Aley Move, 16
+  Peter Set, "status", LastKey()
+Efraumas
+
+NeuerFall DoStamp
+  Aley Size, 10
+  Aley Stamp
+  Aley Size, 4
+  Peter Set, "status", "Stamp"
+Efraumas
+
+NeuerFall DoClear
+  Aley Clear
+  Aley Home
+  Peter Set, "status", "Cleared"
+Efraumas
+
+NeuerFall ColorWarm
+  Aley Color, "#D97757"
+  Peter Set, "status", "Terracotta"
+Efraumas
+
+NeuerFall ColorMint
+  Aley Color, "#78B89A"
+  Peter Set, "status", "Mint"
+Efraumas
+
+NeuerFall ColorSky
+  Aley Color, "#89A6D6"
+  Peter Set, "status", "Sky"
+Efraumas
+
+Peter Window, "Aley Sketch", 540, 420, "Dark"
+Peter Title, "t", "WASD / Arrows: Draw | Space: Stamp | c: Clear | 1/2/3: Color"
+Peter Text, "status", "Press a key"
+Peter Stage, "canvas", 480, 320
+
+Aley Bg, "#141413"
+Aley Clear
+Aley Home
+Aley Color, "#D97757"
+Aley Size, 4
+Aley Down
+
+Peter OnKey, "Up", "MoveUp"
+Peter OnKey, "Down", "MoveDown"
+Peter OnKey, "Left", "MoveLeft"
+Peter OnKey, "Right", "MoveRight"
+Peter OnKey, "w", "MoveUp"
+Peter OnKey, "s", "MoveDown"
+Peter OnKey, "a", "MoveLeft"
+Peter OnKey, "d", "MoveRight"
+Peter OnKey, "Space", "DoStamp"
+Peter OnKey, "c", "DoClear"
+Peter OnKey, "1", "ColorWarm"
+Peter OnKey, "2", "ColorMint"
+Peter OnKey, "3", "ColorSky"
+Peter Show

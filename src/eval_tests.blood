@@ -386,7 +386,7 @@ test "eval_vfs_fs_and_sys_in_web_session" {
     let src = "Import Fs\nImport Sys\nBob SysOs(), SysVersion(), SysCwd(), SysArgs()\nFsWrite(\"/tmp/test.txt\", \"hi\")\nFsAppend(\"/tmp/test.txt\", \"!\")\nBob FsExists(\"/tmp/test.txt\"), FsRead(\"/tmp/test.txt\"), FsList(\"/tmp\")\nBob FsDelete(\"/tmp/test.txt\"), FsExists(\"/tmp/test.txt\")"
     let resp = run_web_session_v2(src, [], [], 42, 0, .None, ["arg1", "arg2"])
     assert resp.contains("\"ok\":true")
-    assert resp.contains("web 0.8.0 /home/jvstus [arg1, arg2]")
+    assert resp.contains("web 0.8.1 /home/jvstus [arg1, arg2]")
     assert resp.contains("True hi! [test.txt]")
     assert resp.contains("True False")
     assert resp.contains("\"/etc/os-release\"")
@@ -408,4 +408,14 @@ test "eval_aley_spiral_reporters_and_web_json" {
     assert sresp.contains("\"ok\":true")
     assert sresp.contains("\"stroke\"")
     assert sresp.contains("\"circle\"")
+}
+
+test "eval_onkey_lastkey_and_aley_web_json" {
+    let src = "NeuerFall GoRight\nAley Angle, 0\nAley Move, 25\nBob LastKey(), AleyX(), AleyY()\nEfraumas\nAley Down\nAley Color, \"#D97757\"\nPeter OnKey, \"Right\", \"GoRight\"\nPeter Show"
+    let resp = run_web_session_v2(src, [], [WebUiEvent { kind: "key", id: "", str_val: "ArrowRight", int_val: 0 }], 42, 0, .None, [])
+    assert resp.contains("\"ok\":true")
+    assert resp.contains("\"Right 265 160\"")
+    assert resp.contains("\"key_bindings\":[\"Right\"]")
+    assert resp.contains("\"last_key\":\"Right\"")
+    assert resp.contains("\"stroke\"")
 }
