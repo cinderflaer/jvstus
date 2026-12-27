@@ -16,8 +16,6 @@ Unicode true
 !define APP_URL "https://github.com/cinderflaer/jvstus"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\jvstus"
 !define ENV_KEY "Environment"
-!define HWND_BROADCAST 0xffff
-!define WM_SETTINGCHANGE 0x001A
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
