@@ -184,3 +184,32 @@ test "ui_key_bindings_wildcard_normalization_and_json" {
     assert(json.contains("\"key_bindings\":[\"Up\",\"w\",\"Space\",\"Any\"]"))
     assert(json.contains("\"last_key\":\"Up\""))
 }
+
+test "ui_stage_mouse_handlers_named_events_and_json" {
+    let u = UiState.new()
+    u.upsert_widget(.Stage { id: "canvas", width: 200, height: 120, bg: "", shapes: [] })
+    u.set_mouse_handler("move", "OnMove")
+    u.set_mouse_handler("down", "OnDown")
+    u.set_mouse_handler("up", "OnUp")
+    u.layout()
+
+    let r = u.rects[0]
+    assert(u.handle_pointer_button(r.x + 15, r.y + 25, true) == .Some(UiEvent { handler: "OnDown", arg: .None }))
+    assert(u.mouse_down)
+    assert(u.mouse_x == 15 && u.mouse_y == 25)
+    assert(u.handle_pointer_move_event(r.x + 40, r.y + 50) == .Some(UiEvent { handler: "OnMove", arg: .None }))
+    assert(u.mouse_x == 40 && u.mouse_y == 50)
+    // Releasing outside stage clears mouse_down and fires up handler
+    assert(u.handle_pointer_button(0, 0, false) == .Some(UiEvent { handler: "OnUp", arg: .None }))
+    assert(!u.mouse_down)
+
+    assert(u.apply_named_event("mouse_down", "canvas", "120,80", 0) == .Some(UiEvent { handler: "OnDown", arg: .None }))
+    assert(u.mouse_down && u.mouse_x == 120 && u.mouse_y == 80)
+    assert(u.apply_named_event("mouse_move", "canvas", "150,95", 0) == .Some(UiEvent { handler: "OnMove", arg: .None }))
+    assert(u.mouse_x == 150 && u.mouse_y == 95)
+    assert(u.apply_named_event("mouse_up", "canvas", "150,95", 0) == .Some(UiEvent { handler: "OnUp", arg: .None }))
+    assert(!u.mouse_down)
+
+    let json = u.to_json()
+    assert(json.contains("\"mouse\":{\"x\":150,\"y\":95,\"down\":false,\"on_move\":true,\"on_click\":true,\"on_up\":true}"))
+}

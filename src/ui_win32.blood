@@ -245,7 +245,12 @@ pub fn run_win32_loop(
             } else if (msg.message == WM_MOUSEMOVE) {
                 let x = win32_sign_ext_i16(msg.lparam)
                 let y = win32_sign_ext_i16(msg.lparam >> 16)
-                ui.handle_pointer_move(x, y)
+                if ui.handle_pointer_move_event(x, y) is .Some(ev) {
+                    if (!on_event(mut ui, ev)) {
+                        ui.open = false
+                    }
+                    ui.layout()
+                }
                 dirty = true
             } else if (msg.message == WM_LBUTTONDOWN || msg.message == WM_LBUTTONUP) {
                 let x = win32_sign_ext_i16(msg.lparam)

@@ -134,6 +134,12 @@ pub struct UiState {
     pub pen: PenState
     pub key_bindings: Vec<KeyBinding>
     pub last_key: str
+    pub mouse_x: i64
+    pub mouse_y: i64
+    pub mouse_down: bool
+    pub on_mouse_handler: str
+    pub on_click_handler: str
+    pub on_mouse_up_handler: str
 }
 
 pub fn UiState.new() -> UiState {
@@ -151,7 +157,58 @@ pub fn UiState.new() -> UiState {
         pen: PenState.new(),
         key_bindings: [],
         last_key: "",
+        mouse_x: 0,
+        mouse_y: 0,
+        mouse_down: false,
+        on_mouse_handler: "",
+        on_click_handler: "",
+        on_mouse_up_handler: "",
     }
+}
+
+pub fn UiState.set_mouse_handler(mut u: UiState, kind: str, handler: str) {
+    if (kind == "move") {
+        u.on_mouse_handler = handler.clone()
+    } else if (kind == "down") {
+        u.on_click_handler = handler.clone()
+    } else if (kind == "up") {
+        u.on_mouse_up_handler = handler.clone()
+    }
+}
+
+pub fn UiState.handle_stage_mouse(mut u: UiState, kind: str, sx: i64, sy: i64) -> Option<UiEvent> {
+    u.mouse_x = sx
+    u.mouse_y = sy
+    if (kind == "move") {
+        if (u.on_mouse_handler.len() > 0) {
+            return .Some(UiEvent { handler: u.on_mouse_handler.clone(), arg: .None })
+        }
+        return .None
+    }
+    if (kind == "down") {
+        u.mouse_down = true
+        if (u.on_click_handler.len() > 0) {
+            return .Some(UiEvent { handler: u.on_click_handler.clone(), arg: .None })
+        }
+        return .None
+    }
+    if (kind == "up") {
+        u.mouse_down = false
+        if (u.on_mouse_up_handler.len() > 0) {
+            return .Some(UiEvent { handler: u.on_mouse_up_handler.clone(), arg: .None })
+        }
+        return .None
+    }
+    .None
+}
+
+priv fn parse_xy_pair(s: str) -> Option<(i64, i64)> {
+    let comma = s.find(",") catch { NotFound { .. } => return .None }
+    let xs = s[0..comma].trim()
+    let ys = s[(comma + 1)..s.len()].trim()
+    let x = std.num.parse_i64(xs) catch { _ => return .None }
+    let y = std.num.parse_i64(ys) catch { _ => return .None }
+    .Some((x, y))
 }
 
 pub fn normalize_key_name(raw: str) -> str {
@@ -834,6 +891,18 @@ priv fn hit_test(u: UiState, x: i64, y: i64) -> Option<u64> {
 
 pub fn UiState.handle_pointer_move(mut u: UiState, x: i64, y: i64) {
     u.hovered_idx = hit_test(u, x, y)
+    let _ = u.handle_pointer_move_event(x, y)
+}
+
+pub fn UiState.handle_pointer_move_event(mut u: UiState, x: i64, y: i64) -> Option<UiEvent> {
+    let hit = hit_test(u, x, y)
+    u.hovered_idx = hit
+    let .Some(idx) = hit else { return .None }
+    if u.widgets[idx] is .Stage { .. } {
+        let r = u.rects[idx]
+        return u.handle_stage_mouse("move", x - r.x, y - r.y)
+    }
+    .None
 }
 
 pub fn UiState.handle_pointer_button(mut u: UiState, x: i64, y: i64, pressed: bool) -> Option<UiEvent> {
@@ -846,6 +915,10 @@ pub fn UiState.handle_pointer_button(mut u: UiState, x: i64, y: i64, pressed: bo
             } else {
                 u.focused_idx = .None
             }
+            if u.widgets[idx] is .Stage { .. } {
+                let r = u.rects[idx]
+                return u.handle_stage_mouse("down", x - r.x, y - r.y)
+            }
         } else {
             u.focused_idx = .None
         }
@@ -853,6 +926,17 @@ pub fn UiState.handle_pointer_button(mut u: UiState, x: i64, y: i64, pressed: bo
     }
     let was_pressed = u.pressed_idx
     u.pressed_idx = .None
+    let was_mouse_down = u.mouse_down
+    u.mouse_down = false
+    if hit is .Some(idx) {
+        if u.widgets[idx] is .Stage { .. } {
+            let r = u.rects[idx]
+            return u.handle_stage_mouse("up", x - r.x, y - r.y)
+        }
+    }
+    if (was_mouse_down && u.on_mouse_up_handler.len() > 0) {
+        return .Some(UiEvent { handler: u.on_mouse_up_handler.clone(), arg: .None })
+    }
     let .Some(idx) = hit else { return .None }
     if was_pressed is .Some(pidx) {
         if (pidx != idx) {
@@ -946,6 +1030,18 @@ pub fn UiState.apply_named_event(
 ) -> Option<UiEvent> {
     if (kind == "key") {
         return u.handle_key_name(str_val)
+    }
+    if (kind == "mouse_move") {
+        let .Some((mx, my)) = parse_xy_pair(str_val) else { return .None }
+        return u.handle_stage_mouse("move", mx, my)
+    }
+    if (kind == "mouse_down") {
+        let .Some((mx, my)) = parse_xy_pair(str_val) else { return .None }
+        return u.handle_stage_mouse("down", mx, my)
+    }
+    if (kind == "mouse_up") {
+        let .Some((mx, my)) = parse_xy_pair(str_val) else { return .None }
+        return u.handle_stage_mouse("up", mx, my)
     }
     let .Some(idx) = find_widget_idx(u, id) else { return .None }
     let w = u.widgets[idx].clone()
@@ -1246,6 +1342,18 @@ pub fn UiState.to_json(u: UiState) -> str {
     }
     out.push_str("],\"last_key\":")
     push_escaped_str(mut out, u.last_key)
-    out.push_byte('}')
+    out.push_str(",\"mouse\":{\"x\":")
+    out.push_i64(u.mouse_x)
+    out.push_str(",\"y\":")
+    out.push_i64(u.mouse_y)
+    out.push_str(",\"down\":")
+    out.push_str(if (u.mouse_down) { "true" } else { "false" })
+    out.push_str(",\"on_move\":")
+    out.push_str(if (u.on_mouse_handler.len() > 0) { "true" } else { "false" })
+    out.push_str(",\"on_click\":")
+    out.push_str(if (u.on_click_handler.len() > 0) { "true" } else { "false" })
+    out.push_str(",\"on_up\":")
+    out.push_str(if (u.on_mouse_up_handler.len() > 0) { "true" } else { "false" })
+    out.push_str("}}")
     out.to_str() catch { std.Malformed { .. } => "{}" }
 }
