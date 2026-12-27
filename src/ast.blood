@@ -24,6 +24,28 @@ pub enum BaitKind {
     Rage
 }
 
+@derive(Copy, Eq)
+pub enum UiAction {
+    Window
+    Title
+    Text
+    Button
+    Input
+    Toggle
+    Slider
+    Progress
+    Badge
+    ListView
+    Stage
+    DrawRect
+    DrawCircle
+    DrawLine
+    ClearStage
+    Set
+    Show
+    Close
+}
+
 @derive(Eq)
 pub struct FnParam {
     pub name: str
@@ -61,6 +83,7 @@ pub enum Stmt {
     Neuerfall { name: str, params: Vec<FnParam>, body: Vec<Stmt>, line: u64 }
     Call { name: str, args: Vec<Expr>, line: u64 }
     Bait { kind: BaitKind, args: Vec<Expr>, line: u64 }
+    Ui { action: UiAction, args: Vec<Expr>, line: u64 }
 }
 
 @derive(Eq)

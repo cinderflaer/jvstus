@@ -39,7 +39,8 @@ priv fn is_keyword(s: str) -> bool {
         s == "efraumas" ||
         s == "tom" ||
         s == "neuerfall" ||
-        s == "bait"
+        s == "bait" ||
+        s == "ui"
 }
 
 priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseError } {
@@ -61,7 +62,7 @@ priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseE
     fail ParseError {
         line: line_no,
         col: col,
-        message: "unknown type '$s' (expected str, int, bool, or any)",
+        message: "unknown type '$s' (expected str, int, bool, list, or any)",
     }
 }
 
@@ -634,6 +635,71 @@ priv fn parse_bait(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
     .Bait { kind: kind, args: args, line: line_no }
 }
 
+priv fn parse_ui_action(s: str, line_no: u64, col: u64) -> UiAction fails { ParseError } {
+    if (s == "window") { return .Window }
+    if (s == "title") { return .Title }
+    if (s == "text") { return .Text }
+    if (s == "button") { return .Button }
+    if (s == "input") { return .Input }
+    if (s == "toggle") { return .Toggle }
+    if (s == "slider") { return .Slider }
+    if (s == "progress") { return .Progress }
+    if (s == "badge") { return .Badge }
+    if (s == "list") { return .ListView }
+    if (s == "stage") { return .Stage }
+    if (s == "draw_rect") { return .DrawRect }
+    if (s == "draw_circle") { return .DrawCircle }
+    if (s == "draw_line") { return .DrawLine }
+    if (s == "clear_stage") { return .ClearStage }
+    if (s == "set") { return .Set }
+    if (s == "show") { return .Show }
+    if (s == "close") { return .Close }
+    fail ParseError {
+        line: line_no,
+        col: col,
+        message: "unknown ui action '$s'",
+    }
+}
+
+priv fn parse_ui(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "ui requires an action",
+        }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    if (raw_args[0].text.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: raw_args[0].col,
+            message: "ui requires an action",
+        }
+    }
+    let action = parse_ui_action(raw_args[0].text, line_no, raw_args[0].col)?
+    let args: Vec<Expr> = []
+    for i in 1..raw_args.len() {
+        if (raw_args[i].text.is_empty()) {
+            fail ParseError {
+                line: line_no,
+                col: raw_args[i].col,
+                message: "empty argument in ui",
+            }
+        }
+        args.push(parse_expr(raw_args[i].text, line_no, raw_args[i].col)?)
+    }
+    if ((action == .Show || action == .Close) && !args.is_empty()) {
+        let name = if (action == .Show) { "show" } else { "close" }
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "ui $name takes no extra arguments",
+        }
+    }
+    .Ui { action: action, args: args, line: line_no }
+}
+
 priv fn parse_neuerfall_header(cl: CommandLine, line_no: u64) -> BlockFrame fails { ParseError } {
     if (cl.rest.is_empty()) {
         fail ParseError {
@@ -805,6 +871,9 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
     }
     if (cl.cmd == "bait") {
         return .Some(parse_bait(cl, line_no)?)
+    }
+    if (cl.cmd == "ui") {
+        return .Some(parse_ui(cl, line_no)?)
     }
     if (cl.cmd == "fall" || cl.cmd == "veganos" || cl.cmd == "neuerfall" || cl.cmd == "efraumas") {
         fail ParseError {
