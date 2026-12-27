@@ -253,6 +253,28 @@ priv fn evdev_to_ascii(key: u32, shift: bool) -> Option<u8> {
     .Some(ch)
 }
 
+priv fn evdev_to_key_name(key: u32, shift: bool) -> Option<str> {
+    match key {
+        1 => return .Some("Escape")
+        14 => return .Some("Backspace")
+        15 => return .Some("Tab")
+        28 => return .Some("Enter")
+        57 => return .Some("Space")
+        103 => return .Some("Up")
+        105 => return .Some("Left")
+        106 => return .Some("Right")
+        108 => return .Some("Down")
+        _ => {}
+    }
+    if evdev_to_ascii(key, shift) is .Some(ch) {
+        let out = std.bytes.Bytes.new()
+        out.push_byte(ch)
+        let s = out.to_str() catch { std.Malformed { .. } => return .None }
+        return .Some(normalize_key_name(s))
+    }
+    .None
+}
+
 priv fn connect_wayland_socket() -> i32 needs { std.sys.Env, WaylandSys } fails { WaylandError } {
     let .Some(runtime_dir) = std.sys.Env.var("XDG_RUNTIME_DIR") else {
         fail WaylandError { message: "XDG_RUNTIME_DIR is not set; cannot connect to Wayland" }
@@ -605,17 +627,29 @@ pub fn run_wayland_loop(
                 if (key == 42 || key == 54) {
                     shift_down = state != 0
                 } else if (state != 0) {
-                    if (key == 1) {
-                        // Escape closes window
-                        ui.open = false
-                    } else if evdev_to_ascii(key, shift_down) is .Some(ch) {
-                        if ui.handle_text_char(ch) is .Some(ev) {
+                    if ui.focused_idx is .Some(_) {
+                        if (key == 1) {
+                            ui.focused_idx = .None
+                            dirty = true
+                        } else if evdev_to_ascii(key, shift_down) is .Some(ch) {
+                            if ui.handle_text_char(ch) is .Some(ev) {
+                                if (!on_event(mut ui, ev)) {
+                                    ui.open = false
+                                }
+                            }
+                            ui.layout()
+                            dirty = true
+                        }
+                    } else if evdev_to_key_name(key, shift_down) is .Some(kname) {
+                        if ui.handle_key_name(kname) is .Some(ev) {
                             if (!on_event(mut ui, ev)) {
                                 ui.open = false
                             }
+                            ui.layout()
+                            dirty = true
+                        } else if (key == 1) {
+                            ui.open = false
                         }
-                        ui.layout()
-                        dirty = true
                     }
                 }
             }

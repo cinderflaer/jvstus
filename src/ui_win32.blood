@@ -106,12 +106,35 @@ priv const SW_SHOW: i32 = 5
 priv const PM_REMOVE: u32 = 1
 priv const WM_CLOSE: u32 = 0x0010
 priv const WM_QUIT: u32 = 0x0012
+priv const WM_KEYDOWN: u32 = 0x0100
 priv const WM_CHAR: u32 = 0x0102
 priv const WM_MOUSEMOVE: u32 = 0x0200
 priv const WM_LBUTTONDOWN: u32 = 0x0201
 priv const WM_LBUTTONUP: u32 = 0x0202
 priv const DIB_RGB_COLORS: u32 = 0
 priv const SRCCOPY: u32 = 0x00CC0020
+
+priv fn vk_to_key_name(vk: u64) -> Option<str> {
+    match vk {
+        0x08 => return .Some("Backspace")
+        0x09 => return .Some("Tab")
+        0x0D => return .Some("Enter")
+        0x1B => return .Some("Escape")
+        0x20 => return .Some("Space")
+        0x25 => return .Some("Left")
+        0x26 => return .Some("Up")
+        0x27 => return .Some("Right")
+        0x28 => return .Some("Down")
+        _ => {}
+    }
+    if ((vk >= 0x30 && vk <= 0x39) || (vk >= 0x41 && vk <= 0x5A)) {
+        let out = std.bytes.Bytes.new()
+        out.push_byte(vk.to_u8())
+        let s = out.to_str() catch { std.Malformed { .. } => return .None }
+        return .Some(normalize_key_name(s))
+    }
+    .None
+}
 
 priv fn win32_sign_ext_i16(v: i64) -> i64 {
     let u = v & 0xFFFF
@@ -235,17 +258,36 @@ pub fn run_win32_loop(
                 }
                 ui.layout()
                 dirty = true
-            } else if (msg.message == WM_CHAR) {
-                let ch = (msg.wparam & 0xFF).to_u8()
-                if (ch == 27) {
-                    ui.open = false
-                } else if ui.handle_text_char(ch) is .Some(ev) {
-                    if (!on_event(mut ui, ev)) {
+            } else if (msg.message == WM_KEYDOWN) {
+                if ui.focused_idx is .Some(_) {
+                    if (msg.wparam == 0x1B) {
+                        ui.focused_idx = .None
+                        dirty = true
+                    }
+                } else if vk_to_key_name(msg.wparam) is .Some(kname) {
+                    if ui.handle_key_name(kname) is .Some(ev) {
+                        if (!on_event(mut ui, ev)) {
+                            ui.open = false
+                        }
+                        ui.layout()
+                        dirty = true
+                    } else if (msg.wparam == 0x1B) {
                         ui.open = false
                     }
                 }
-                ui.layout()
-                dirty = true
+            } else if (msg.message == WM_CHAR) {
+                if ui.focused_idx is .Some(_) {
+                    let ch = (msg.wparam & 0xFF).to_u8()
+                    if (ch != 27) {
+                        if ui.handle_text_char(ch) is .Some(ev) {
+                            if (!on_event(mut ui, ev)) {
+                                ui.open = false
+                            }
+                        }
+                        ui.layout()
+                        dirty = true
+                    }
+                }
             }
         }
         if (!ui.open || Win32Sys.is_window(hwnd) == 0) {

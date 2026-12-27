@@ -149,3 +149,38 @@ test "aley_pen_square_geometry_thick_line_and_json" {
     let cleared_json = u.to_json()
     assert(cleared_json.contains("\"shapes\":[]"))
 }
+
+test "ui_key_bindings_wildcard_normalization_and_json" {
+    assert(normalize_key_name("ArrowUp") == "Up")
+    assert(normalize_key_name("ArrowDown") == "Down")
+    assert(normalize_key_name("ArrowLeft") == "Left")
+    assert(normalize_key_name("ArrowRight") == "Right")
+    assert(normalize_key_name(" ") == "Space")
+    assert(normalize_key_name("Spacebar") == "Space")
+    assert(normalize_key_name("Return") == "Enter")
+    assert(normalize_key_name("Esc") == "Escape")
+    assert(normalize_key_name("*") == "Any")
+    assert(normalize_key_name("W") == "w")
+
+    let u = UiState.new()
+    u.bind_key("ArrowUp", "GoUp")
+    u.bind_key("W", "GoUp")
+    u.bind_key(" ", "Stamp")
+    u.bind_key("Any", "Fallback")
+
+    assert(u.handle_key_name("ArrowUp") == .Some(UiEvent { handler: "GoUp", arg: .Str("Up") }))
+    assert(u.last_key == "Up")
+    assert(u.handle_key_name("w") == .Some(UiEvent { handler: "GoUp", arg: .Str("w") }))
+    assert(u.handle_key_name("Space") == .Some(UiEvent { handler: "Stamp", arg: .Str("Space") }))
+    assert(u.handle_key_name("x") == .Some(UiEvent { handler: "Fallback", arg: .Str("x") }))
+    assert(u.last_key == "x")
+
+    // Replace existing binding for same normalized key
+    u.bind_key("up", "NewUp")
+    assert(u.apply_named_event("key", "", "ArrowUp", 0) == .Some(UiEvent { handler: "NewUp", arg: .Str("Up") }))
+    assert(u.last_key == "Up")
+
+    let json = u.to_json()
+    assert(json.contains("\"key_bindings\":[\"Up\",\"w\",\"Space\",\"Any\"]"))
+    assert(json.contains("\"last_key\":\"Up\""))
+}

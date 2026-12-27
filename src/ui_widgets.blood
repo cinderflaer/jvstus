@@ -109,6 +109,12 @@ pub enum UiEventArg {
 }
 
 @derive(Eq)
+pub struct KeyBinding {
+    pub key: str
+    pub handler: str
+}
+
+@derive(Eq)
 pub struct UiEvent {
     pub handler: str
     pub arg: UiEventArg
@@ -126,6 +132,8 @@ pub struct UiState {
     pub pressed_idx: Option<u64>
     pub focused_idx: Option<u64>
     pub pen: PenState
+    pub key_bindings: Vec<KeyBinding>
+    pub last_key: str
 }
 
 pub fn UiState.new() -> UiState {
@@ -141,7 +149,86 @@ pub fn UiState.new() -> UiState {
         pressed_idx: .None,
         focused_idx: .None,
         pen: PenState.new(),
+        key_bindings: [],
+        last_key: "",
     }
+}
+
+pub fn normalize_key_name(raw: str) -> str {
+    if (raw == "ArrowUp" || raw == "Up" || raw == "up") {
+        return "Up"
+    }
+    if (raw == "ArrowDown" || raw == "Down" || raw == "down") {
+        return "Down"
+    }
+    if (raw == "ArrowLeft" || raw == "Left" || raw == "left") {
+        return "Left"
+    }
+    if (raw == "ArrowRight" || raw == "Right" || raw == "right") {
+        return "Right"
+    }
+    if (raw == " " || raw == "Space" || raw == "space" || raw == "Spacebar") {
+        return "Space"
+    }
+    if (raw == "Enter" || raw == "enter" || raw == "Return") {
+        return "Enter"
+    }
+    if (raw == "Escape" || raw == "escape" || raw == "Esc" || raw == "esc") {
+        return "Escape"
+    }
+    if (raw == "Backspace" || raw == "backspace") {
+        return "Backspace"
+    }
+    if (raw == "Tab" || raw == "tab") {
+        return "Tab"
+    }
+    if (raw == "Any" || raw == "any" || raw == "*") {
+        return "Any"
+    }
+    if (raw.len() == 1) {
+        let b = raw.byte(0)
+        if (b >= 'A' && b <= 'Z') {
+            let out = std.bytes.Bytes.new()
+            out.push_byte(b + 32)
+            return out.to_str() catch { std.Malformed { .. } => raw.clone() }
+        }
+    }
+    raw.clone()
+}
+
+pub fn UiState.bind_key(mut u: UiState, key: str, handler: str) {
+    let norm = normalize_key_name(key)
+    for i in 0..u.key_bindings.len() {
+        if (u.key_bindings[i].key == norm) {
+            u.key_bindings[i] = KeyBinding { key: norm.clone(), handler: handler.clone() }
+            return
+        }
+    }
+    u.key_bindings.push(KeyBinding { key: norm, handler: handler.clone() })
+}
+
+pub fn UiState.handle_key_name(mut u: UiState, raw_key: str) -> Option<UiEvent> {
+    let k = normalize_key_name(raw_key)
+    u.last_key = k.clone()
+    let any_idx: Option<u64> = .None
+    for i in 0..u.key_bindings.len() {
+        if (u.key_bindings[i].key == k) {
+            return .Some(UiEvent {
+                handler: u.key_bindings[i].handler.clone(),
+                arg: .Str(k),
+            })
+        }
+        if (u.key_bindings[i].key == "Any") {
+            any_idx = .Some(i)
+        }
+    }
+    if any_idx is .Some(i) {
+        return .Some(UiEvent {
+            handler: u.key_bindings[i].handler.clone(),
+            arg: .Str(k),
+        })
+    }
+    .None
 }
 
 priv fn clamp_u64(v: u64, lo: u64, hi: u64) -> u64 {
@@ -857,6 +944,9 @@ pub fn UiState.apply_named_event(
     str_val: str,
     int_val: i64,
 ) -> Option<UiEvent> {
+    if (kind == "key") {
+        return u.handle_key_name(str_val)
+    }
     let .Some(idx) = find_widget_idx(u, id) else { return .None }
     let w = u.widgets[idx].clone()
     match w {
@@ -1147,6 +1237,15 @@ pub fn UiState.to_json(u: UiState) -> str {
     out.push_str(if (u.pen.visible) { "true" } else { "false" })
     out.push_str(",\"stage_id\":")
     push_escaped_str(mut out, u.pen.stage_id)
-    out.push_str("}}")
+    out.push_str("},\"key_bindings\":[")
+    for i in 0..u.key_bindings.len() {
+        if (i > 0) {
+            out.push_byte(',')
+        }
+        push_escaped_str(mut out, u.key_bindings[i].key)
+    }
+    out.push_str("],\"last_key\":")
+    push_escaped_str(mut out, u.last_key)
+    out.push_byte('}')
     out.to_str() catch { std.Malformed { .. } => "{}" }
 }
