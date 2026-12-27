@@ -1,0 +1,213 @@
+namespace jvstus
+
+priv struct EliTarget {
+    name: str
+    typ: Option<TypeTag>
+}
+
+priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseError } {
+    if (s == "str") {
+        return .Str
+    }
+    if (s == "int") {
+        return .Int
+    }
+    if (s == "bool") {
+        return .Bool
+    }
+    if (s == "any") {
+        return .Any
+    }
+    fail ParseError {
+        line: line_no,
+        col: col,
+        message: "unknown type '$s' (expected str, int, bool, or any)",
+    }
+}
+
+priv fn looks_like_int(s: str) -> bool {
+    if (s.is_empty()) {
+        return false
+    }
+    let start: u64 = 0
+    if (s.byte(0) == '-') {
+        if (s.len() == 1) {
+            return false
+        }
+        start = 1
+    }
+    for i in start..s.len() {
+        if (!is_digit(s.byte(i))) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn parse_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError } {
+    if (raw.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: col,
+            message: "expected expression",
+        }
+    }
+    let first = raw.byte(0)
+    if (first == '"' || first == '\'') {
+        let s = unescape_string(raw, first, line_no, col)?
+        return .StrLit(s)
+    }
+    if (raw == "true") {
+        return .BoolLit(true)
+    }
+    if (raw == "false") {
+        return .BoolLit(false)
+    }
+    if (looks_like_int(raw)) {
+        let n = std.num.parse_i64(raw) catch {
+            std.Malformed { .. } => fail ParseError {
+                line: line_no,
+                col: col,
+                message: "invalid integer literal '$raw'",
+            }
+            std.Overflow { .. } => fail ParseError {
+                line: line_no,
+                col: col,
+                message: "integer literal '$raw' out of i64 range",
+            }
+        }
+        return .IntLit(n)
+    }
+    if (is_valid_ident(raw)) {
+        return .Var(raw.clone())
+    }
+    fail ParseError {
+        line: line_no,
+        col: col,
+        message: "invalid expression '$raw'",
+    }
+}
+
+priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { ParseError } {
+    if (raw.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: col,
+            message: "expected variable name in eli",
+        }
+    }
+    let colon_pos: Option<u64> = .None
+    for i in 0..raw.len() {
+        if (raw.byte(i) == ':') {
+            colon_pos = .Some(i)
+            break
+        }
+    }
+    match colon_pos {
+        .None => {
+            if (!is_valid_ident(raw)) {
+                fail ParseError {
+                    line: line_no,
+                    col: col,
+                    message: "invalid variable name '$raw'",
+                }
+            }
+            EliTarget { name: raw.clone(), typ: .None }
+        }
+        .Some(pos) => {
+            let name_span = trim_span(raw, 0, pos)
+            let name = copy_slice(raw, name_span.start, name_span.end)
+            if (!is_valid_ident(name)) {
+                fail ParseError {
+                    line: line_no,
+                    col: col + name_span.start,
+                    message: "invalid variable name '$name'",
+                }
+            }
+            let typ_span = trim_span(raw, pos + 1, raw.len())
+            if (typ_span.start >= typ_span.end) {
+                fail ParseError {
+                    line: line_no,
+                    col: col + pos + 1,
+                    message: "missing type annotation after ':'",
+                }
+            }
+            let typ_str = copy_slice(raw, typ_span.start, typ_span.end)
+            let typ = parse_type_tag(typ_str, line_no, col + typ_span.start)?
+            EliTarget { name: name, typ: .Some(typ) }
+        }
+    }
+}
+
+pub fn parse_line(src: str, line_no: u64) -> Option<Stmt> fails { ParseError } {
+    if (is_blank_or_comment(src)) {
+        return .None
+    }
+    let .Some(cl) = split_command_and_args(src) else {
+        return .None
+    }
+    if (cl.cmd == "bob") {
+        if (cl.rest.is_empty()) {
+            fail ParseError {
+                line: line_no,
+                col: cl.cmd_col,
+                message: "bob requires at least 1 argument",
+            }
+        }
+        let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+        let args: Vec<Expr> = []
+        for a in raw_args {
+            if (a.text.is_empty()) {
+                fail ParseError {
+                    line: line_no,
+                    col: a.col,
+                    message: "empty argument in bob",
+                }
+            }
+            args.push(parse_expr(a.text, line_no, a.col)?)
+        }
+        return .Some(.Bob { args: args, line: line_no })
+    }
+    if (cl.cmd == "eli") {
+        if (cl.rest.is_empty()) {
+            fail ParseError {
+                line: line_no,
+                col: cl.cmd_col,
+                message: "eli requires 2 arguments: <name>[: <type>], <value>",
+            }
+        }
+        let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+        if (raw_args.len() != 2) {
+            fail ParseError {
+                line: line_no,
+                col: cl.cmd_col,
+                message: "eli requires exactly 2 arguments (got ${raw_args.len()})",
+            }
+        }
+        let target = parse_eli_target(raw_args[0].text, line_no, raw_args[0].col)?
+        let val = parse_expr(raw_args[1].text, line_no, raw_args[1].col)?
+        return .Some(.Eli {
+            name: target.name,
+            typ: target.typ,
+            value: val,
+            line: line_no,
+        })
+    }
+    fail ParseError {
+        line: line_no,
+        col: cl.cmd_col,
+        message: "unknown command '${cl.cmd}'",
+    }
+}
+
+pub fn parse_program(src: str) -> Vec<Stmt> fails { ParseError } {
+    let stmts: Vec<Stmt> = []
+    let lines = src.split("\n")
+    for i in 0..lines.len() {
+        let maybe = parse_line(lines[i], i + 1)?
+        if (maybe is .Some(stmt)) {
+            stmts.push(stmt)
+        }
+    }
+    stmts
+}

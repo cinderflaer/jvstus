@@ -1,0 +1,235 @@
+namespace jvstus
+
+priv struct ArgSlice {
+    text: str
+    col: u64
+}
+
+priv struct CommandLine {
+    cmd: str
+    cmd_col: u64
+    rest: str
+    rest_col: u64
+}
+
+@derive(Copy)
+priv struct TextSpan {
+    start: u64
+    end: u64
+}
+
+priv fn is_ws(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\r'
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn is_ident_start(b: u8) -> bool {
+    (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_'
+}
+
+priv fn is_ident_cont(b: u8) -> bool {
+    is_ident_start(b) || is_digit(b)
+}
+
+priv fn is_valid_ident(s: str) -> bool {
+    if (s.is_empty()) {
+        return false
+    }
+    if (!is_ident_start(s.byte(0))) {
+        return false
+    }
+    for i in 1..s.len() {
+        if (!is_ident_cont(s.byte(i))) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn skip_ws(src: str, start: u64) -> u64 {
+    let i: u64 = start
+    while (i < src.len() && is_ws(src.byte(i))) {
+        i += 1
+    }
+    i
+}
+
+priv fn trim_span(src: str, start: u64, end: u64) -> TextSpan {
+    let lo: u64 = start
+    while (lo < end && is_ws(src.byte(lo))) {
+        lo += 1
+    }
+    let hi: u64 = end
+    while (hi > lo && is_ws(src.byte(hi - 1))) {
+        hi -= 1
+    }
+    TextSpan { start: lo, end: hi }
+}
+
+priv fn copy_slice(src: str, start: u64, end: u64) -> str {
+    src[start..end].clone()
+}
+
+priv fn is_blank_or_comment(src: str) -> bool {
+    let i = skip_ws(src, 0)
+    if (i >= src.len()) {
+        return true
+    }
+    let b = src.byte(i)
+    if (b == '#') {
+        return true
+    }
+    if (b == '/' && i + 1 < src.len() && src.byte(i + 1) == '/') {
+        return true
+    }
+    false
+}
+
+priv fn split_command_and_args(src: str) -> Option<CommandLine> {
+    let cmd_start = skip_ws(src, 0)
+    if (cmd_start >= src.len()) {
+        return .None
+    }
+    let cmd_end: u64 = cmd_start
+    while (cmd_end < src.len() && !is_ws(src.byte(cmd_end))) {
+        cmd_end += 1
+    }
+    let cmd = copy_slice(src, cmd_start, cmd_end)
+    let rest_span = trim_span(src, cmd_end, src.len())
+    let rest = copy_slice(src, rest_span.start, rest_span.end)
+    .Some(CommandLine {
+        cmd: cmd,
+        cmd_col: cmd_start + 1,
+        rest: rest,
+        rest_col: rest_span.start + 1,
+    })
+}
+
+priv fn split_comma_args(src: str, base_col: u64, line_no: u64) -> Vec<ArgSlice> fails { ParseError } {
+    let out: Vec<ArgSlice> = []
+    let seg_start: u64 = 0
+    let i: u64 = 0
+    let in_quote: u8 = 0
+    let quote_col: u64 = base_col
+    let escaped: bool = false
+
+    while (i < src.len()) {
+        let b = src.byte(i)
+        if (in_quote != 0) {
+            if (escaped) {
+                escaped = false
+            } else if (b == '\\') {
+                escaped = true
+            } else if (b == in_quote) {
+                in_quote = 0
+            }
+        } else if (b == '"' || b == '\'') {
+            in_quote = b
+            quote_col = base_col + i
+        } else if (b == ',') {
+            let span = trim_span(src, seg_start, i)
+            out.push(ArgSlice {
+                text: copy_slice(src, span.start, span.end),
+                col: base_col + span.start,
+            })
+            seg_start = i + 1
+        }
+        i += 1
+    }
+
+    if (in_quote != 0) {
+        fail ParseError {
+            line: line_no,
+            col: quote_col,
+            message: "unterminated string literal",
+        }
+    }
+
+    let tail = trim_span(src, seg_start, src.len())
+    out.push(ArgSlice {
+        text: copy_slice(src, tail.start, tail.end),
+        col: base_col + tail.start,
+    })
+    out
+}
+
+priv fn unescape_string(raw: str, quote: u8, line_no: u64, col: u64) -> str fails { ParseError } {
+    if (raw.len() < 2 || raw.byte(0) != quote) {
+        fail ParseError {
+            line: line_no,
+            col: col,
+            message: "unterminated string literal",
+        }
+    }
+
+    let out = std.bytes.Bytes.with_capacity(raw.len())
+    let i: u64 = 1
+    let closed: bool = false
+
+    while (i < raw.len()) {
+        let b = raw.byte(i)
+        if (b == '\\') {
+            if (i + 1 >= raw.len()) {
+                fail ParseError {
+                    line: line_no,
+                    col: col + i,
+                    message: "unterminated escape sequence in string literal",
+                }
+            }
+            let esc = raw.byte(i + 1)
+            if (esc == 'n') {
+                out.push_byte('\n')
+            } else if (esc == 't') {
+                out.push_byte('\t')
+            } else if (esc == 'r') {
+                out.push_byte('\r')
+            } else if (esc == '\\') {
+                out.push_byte('\\')
+            } else if (quote == '"' && esc == '"') {
+                out.push_byte('"')
+            } else if (quote == '\'' && esc == '\'') {
+                out.push_byte('\'')
+            } else {
+                let esc_str = copy_slice(raw, i, i + 2)
+                fail ParseError {
+                    line: line_no,
+                    col: col + i,
+                    message: "unknown escape sequence '$esc_str'",
+                }
+            }
+            i += 2
+        } else if (b == quote) {
+            if (i + 1 < raw.len()) {
+                fail ParseError {
+                    line: line_no,
+                    col: col + i + 1,
+                    message: "unexpected trailing text after string literal",
+                }
+            }
+            closed = true
+            i += 1
+        } else {
+            out.push_byte(b)
+            i += 1
+        }
+    }
+
+    if (!closed) {
+        fail ParseError {
+            line: line_no,
+            col: col,
+            message: "unterminated string literal",
+        }
+    }
+
+    out.to_str() catch {
+        std.Malformed { .. } => fail ParseError {
+            line: line_no,
+            col: col,
+            message: "invalid UTF-8 in string literal",
+        }
+    }
+}

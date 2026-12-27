@@ -1,0 +1,90 @@
+namespace jvstus
+
+test "type_tag_name_and_error_format" {
+    assert TypeTag.name(.Str) == "str"
+    assert TypeTag.name(.Int) == "int"
+    assert TypeTag.name(.Bool) == "bool"
+    assert TypeTag.name(.Any) == "any"
+    let e = ParseError { line: 3, col: 5, message: "bad token" }
+    assert e.format() == "parse error at line 3:5: bad token"
+}
+
+test "blank_and_comments_ignored" {
+    assert parse_line("", 1)? is .None
+    assert parse_line("   \t  \r", 2)? is .None
+    assert parse_line("# hash comment", 3)? is .None
+    assert parse_line("  // slash comment", 4)? is .None
+}
+
+test "bob_single_and_multi_args" {
+    let s1 = parse_line("bob \"hallo welt\"", 1)?
+    assert s1 == .Some(.Bob { args: [.StrLit("hallo welt")], line: 1 })
+
+    let s2 = parse_line("bob 'hi, welt', name, -7, true, false", 4)?
+    assert s2 == .Some(.Bob {
+        args: [.StrLit("hi, welt"), .Var("name"), .IntLit(-7), .BoolLit(true), .BoolLit(false)],
+        line: 4,
+    })
+}
+
+test "string_escapes" {
+    let s1 = parse_line("bob \"a\\nb\\tc\\r\\\"\\\\\"", 1)?
+    assert s1 == .Some(.Bob { args: [.StrLit("a\nb\tc\r\"\\")], line: 1 })
+
+    let s2 = parse_line("bob 'it\\'s\\nfine\\\\ok'", 2)?
+    assert s2 == .Some(.Bob { args: [.StrLit("it's\nfine\\ok")], line: 2 })
+}
+
+test "eli_typed_and_untyped" {
+    let s1 = parse_line("eli gruss: str, \"hallo\"", 1)?
+    assert s1 == .Some(.Eli { name: "gruss", typ: .Some(.Str), value: .StrLit("hallo"), line: 1 })
+
+    let s2 = parse_line("eli gruss, \"hallo\"", 2)?
+    assert s2 == .Some(.Eli { name: "gruss", typ: .None, value: .StrLit("hallo"), line: 2 })
+
+    let s3 = parse_line("eli count : int , 42", 3)?
+    assert s3 == .Some(.Eli { name: "count", typ: .Some(.Int), value: .IntLit(42), line: 3 })
+
+    let s4 = parse_line("eli flag:bool,true", 4)?
+    assert s4 == .Some(.Eli { name: "flag", typ: .Some(.Bool), value: .BoolLit(true), line: 4 })
+
+    let s5 = parse_line("eli x: any, other_var", 5)?
+    assert s5 == .Some(.Eli { name: "x", typ: .Some(.Any), value: .Var("other_var"), line: 5 })
+}
+
+test "parse_program_crlf_and_lines" {
+    let src = "# header\r\neli name: str, \"Welt\"\r\n\r\n// print it\r\nbob \"Hallo\", name\r\n"
+    let stmts = parse_program(src)?
+    assert stmts.len() == 2
+    assert stmts[0] == .Eli { name: "name", typ: .Some(.Str), value: .StrLit("Welt"), line: 2 }
+    assert stmts[1] == .Bob { args: [.StrLit("Hallo"), .Var("name")], line: 5 }
+}
+
+test "parse_errors" {
+    let cases = [
+        "bob",
+        "bob \"a\", ",
+        "bob \"unterminated",
+        "bob \"bad\\q\"",
+        "bob \"hi\" extra",
+        "eli x",
+        "eli x, 1, 2",
+        "eli 123: str, \"a\"",
+        "eli x: foo, \"a\"",
+        "eli x:, \"a\"",
+        "eli x: str, ",
+        "foo \"bar\"",
+        "bob -",
+        "bob 999999999999999999999999",
+    ]
+    for src in cases {
+        let failed = false
+        let _ = parse_line(src, 1) catch {
+            ParseError { .. } => {
+                failed = true
+                .None
+            }
+        }
+        assert failed
+    }
+}

@@ -1,0 +1,43 @@
+namespace jvstus
+
+@derive(Copy, Eq)
+pub enum TypeTag {
+    Str
+    Int
+    Bool
+    Any
+}
+
+@derive(Eq)
+pub enum Expr {
+    StrLit(str)
+    IntLit(i64)
+    BoolLit(bool)
+    Var(str)
+}
+
+@derive(Eq)
+pub enum Stmt {
+    Bob { args: Vec<Expr>, line: u64 }
+    Eli { name: str, typ: Option<TypeTag>, value: Expr, line: u64 }
+}
+
+@derive(Eq)
+pub struct ParseError {
+    pub line: u64
+    pub col: u64
+    pub message: str
+}
+
+pub fn TypeTag.name(t: TypeTag) -> str {
+    match t {
+        .Str => "str"
+        .Int => "int"
+        .Bool => "bool"
+        .Any => "any"
+    }
+}
+
+pub fn ParseError.format(e: ParseError) -> str {
+    "parse error at line ${e.line}:${e.col}: ${e.message}"
+}
