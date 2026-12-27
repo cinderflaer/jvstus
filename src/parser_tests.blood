@@ -308,25 +308,25 @@ test "bait_rage_parsing" {
 }
 
 test "ui_all_actions" {
-    let s1 = parse_line("Ui Window, \"Demo\", 800, 600, \"Dark\"", 1)?
+    let s1 = parse_line("Peter Window, \"Demo\", 800, 600, \"Dark\"", 1)?
     assert s1 == .Some(.Ui { action: .Window, args: [.StrLit("Demo"), .IntLit(800), .IntLit(600), .StrLit("Dark")], line: 1 })
-    assert parse_line("Ui Title, \"h\", \"Hi\"", 2)? == .Some(.Ui { action: .Title, args: [.StrLit("h"), .StrLit("Hi")], line: 2 })
-    assert parse_line("Ui Text, \"t\", x", 3)? == .Some(.Ui { action: .Text, args: [.StrLit("t"), .Var("x")], line: 3 })
-    assert parse_line("Ui Button, \"b\", \"Go\", \"on_go\"", 4)? == .Some(.Ui { action: .Button, args: [.StrLit("b"), .StrLit("Go"), .StrLit("on_go")], line: 4 })
-    assert parse_line("Ui Input, \"i\", \"Name\", \"\", \"on_name\"", 5)? == .Some(.Ui { action: .Input, args: [.StrLit("i"), .StrLit("Name"), .StrLit(""), .StrLit("on_name")], line: 5 })
-    assert parse_line("Ui Toggle, \"tg\", \"On\", True, \"on_tg\"", 6)? == .Some(.Ui { action: .Toggle, args: [.StrLit("tg"), .StrLit("On"), .BoolLit(true), .StrLit("on_tg")], line: 6 })
-    assert parse_line("Ui Slider, \"sl\", \"Vol\", 5, 0, 10, \"on_sl\"", 7)? == .Some(.Ui { action: .Slider, args: [.StrLit("sl"), .StrLit("Vol"), .IntLit(5), .IntLit(0), .IntLit(10), .StrLit("on_sl")], line: 7 })
-    assert parse_line("Ui Progress, \"p\", 3, 10", 8)? == .Some(.Ui { action: .Progress, args: [.StrLit("p"), .IntLit(3), .IntLit(10)], line: 8 })
-    assert parse_line("Ui Badge, \"bd\", \"OK\", \"Ok\"", 9)? == .Some(.Ui { action: .Badge, args: [.StrLit("bd"), .StrLit("OK"), .StrLit("Ok")], line: 9 })
-    assert parse_line("Ui List, \"lv\", items", 10)? == .Some(.Ui { action: .ListView, args: [.StrLit("lv"), .Var("items")], line: 10 })
-    assert parse_line("Ui Stage, \"st\", 300, 200", 11)? == .Some(.Ui { action: .Stage, args: [.StrLit("st"), .IntLit(300), .IntLit(200)], line: 11 })
-    assert parse_line("Ui DrawRect, \"st\", 1, 2, 3, 4, \"#D97757\"", 12)? == .Some(.Ui { action: .DrawRect, args: [.StrLit("st"), .IntLit(1), .IntLit(2), .IntLit(3), .IntLit(4), .StrLit("#D97757")], line: 12 })
-    assert parse_line("Ui DrawCircle, \"st\", 5, 6, 7, \"#fff\"", 13)? == .Some(.Ui { action: .DrawCircle, args: [.StrLit("st"), .IntLit(5), .IntLit(6), .IntLit(7), .StrLit("#fff")], line: 13 })
-    assert parse_line("Ui DrawLine, \"st\", 1, 2, 3, 4, \"#000\"", 14)? == .Some(.Ui { action: .DrawLine, args: [.StrLit("st"), .IntLit(1), .IntLit(2), .IntLit(3), .IntLit(4), .StrLit("#000")], line: 14 })
-    assert parse_line("Ui ClearStage, \"st\"", 15)? == .Some(.Ui { action: .ClearStage, args: [.StrLit("st")], line: 15 })
-    assert parse_line("Ui Set, \"t\", \"New\"", 16)? == .Some(.Ui { action: .Set, args: [.StrLit("t"), .StrLit("New")], line: 16 })
-    assert parse_line("Ui Show", 17)? == .Some(.Ui { action: .Show, args: [], line: 17 })
-    assert parse_line("Ui Close", 18)? == .Some(.Ui { action: .Close, args: [], line: 18 })
+    assert parse_line("Peter Title, \"h\", \"Hi\"", 2)? == .Some(.Ui { action: .Title, args: [.StrLit("h"), .StrLit("Hi")], line: 2 })
+    assert parse_line("Peter Text, \"t\", x", 3)? == .Some(.Ui { action: .Text, args: [.StrLit("t"), .Var("x")], line: 3 })
+    assert parse_line("Peter Button, \"b\", \"Go\", \"on_go\"", 4)? == .Some(.Ui { action: .Button, args: [.StrLit("b"), .StrLit("Go"), .StrLit("on_go")], line: 4 })
+    assert parse_line("Peter Input, \"i\", \"Name\", \"\", \"on_name\"", 5)? == .Some(.Ui { action: .Input, args: [.StrLit("i"), .StrLit("Name"), .StrLit(""), .StrLit("on_name")], line: 5 })
+    assert parse_line("Peter Toggle, \"tg\", \"On\", True, \"on_tg\"", 6)? == .Some(.Ui { action: .Toggle, args: [.StrLit("tg"), .StrLit("On"), .BoolLit(true), .StrLit("on_tg")], line: 6 })
+    assert parse_line("Peter Slider, \"sl\", \"Vol\", 5, 0, 10, \"on_sl\"", 7)? == .Some(.Ui { action: .Slider, args: [.StrLit("sl"), .StrLit("Vol"), .IntLit(5), .IntLit(0), .IntLit(10), .StrLit("on_sl")], line: 7 })
+    assert parse_line("Peter Progress, \"p\", 3, 10", 8)? == .Some(.Ui { action: .Progress, args: [.StrLit("p"), .IntLit(3), .IntLit(10)], line: 8 })
+    assert parse_line("Peter Badge, \"bd\", \"OK\", \"Ok\"", 9)? == .Some(.Ui { action: .Badge, args: [.StrLit("bd"), .StrLit("OK"), .StrLit("Ok")], line: 9 })
+    assert parse_line("Peter List, \"lv\", items", 10)? == .Some(.Ui { action: .ListView, args: [.StrLit("lv"), .Var("items")], line: 10 })
+    assert parse_line("Peter Stage, \"st\", 300, 200", 11)? == .Some(.Ui { action: .Stage, args: [.StrLit("st"), .IntLit(300), .IntLit(200)], line: 11 })
+    assert parse_line("Peter DrawRect, \"st\", 1, 2, 3, 4, \"#D97757\"", 12)? == .Some(.Ui { action: .DrawRect, args: [.StrLit("st"), .IntLit(1), .IntLit(2), .IntLit(3), .IntLit(4), .StrLit("#D97757")], line: 12 })
+    assert parse_line("Peter DrawCircle, \"st\", 5, 6, 7, \"#fff\"", 13)? == .Some(.Ui { action: .DrawCircle, args: [.StrLit("st"), .IntLit(5), .IntLit(6), .IntLit(7), .StrLit("#fff")], line: 13 })
+    assert parse_line("Peter DrawLine, \"st\", 1, 2, 3, 4, \"#000\"", 14)? == .Some(.Ui { action: .DrawLine, args: [.StrLit("st"), .IntLit(1), .IntLit(2), .IntLit(3), .IntLit(4), .StrLit("#000")], line: 14 })
+    assert parse_line("Peter ClearStage, \"st\"", 15)? == .Some(.Ui { action: .ClearStage, args: [.StrLit("st")], line: 15 })
+    assert parse_line("Peter Set, \"t\", \"New\"", 16)? == .Some(.Ui { action: .Set, args: [.StrLit("t"), .StrLit("New")], line: 16 })
+    assert parse_line("Peter Show", 17)? == .Some(.Ui { action: .Show, args: [], line: 17 })
+    assert parse_line("Peter Close", 18)? == .Some(.Ui { action: .Close, args: [], line: 18 })
 }
 
 test "neuerfall_space_comma_call_with_parens_in_args" {
@@ -395,14 +395,16 @@ test "parse_errors" {
         "Bait rage",
         "Bait Rage, ",
         "NeuerFall Bait\nVeg\nEfraumas",
-        "Ui",
-        "Ui unknown",
-        "Ui window, \"t\", 320, 240",
-        "Ui Draw_rect, \"s\", 1, 2, 3, 4, \"#fff\"",
-        "Ui Show, 1",
-        "Ui Close, \"x\"",
-        "Ui Text, ",
-        "NeuerFall Ui\nVeg\nEfraumas",
+        "Peter",
+        "Peter unknown",
+        "Peter window, \"t\", 320, 240",
+        "Peter Draw_rect, \"s\", 1, 2, 3, 4, \"#fff\"",
+        "Peter Show, 1",
+        "Peter Close, \"x\"",
+        "Peter Text, ",
+        "NeuerFall Peter\nVeg\nEfraumas",
+        "Ui Window, \"t\", 320, 240",
+        "peter Show",
         "bob \"nope\"",
         "eli x, 1",
         "mas x, 1",

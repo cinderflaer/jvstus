@@ -40,7 +40,7 @@ priv fn is_keyword(s: str) -> bool {
         s == "Tom" ||
         s == "NeuerFall" ||
         s == "Bait" ||
-        s == "Ui"
+        s == "Peter"
 }
 
 priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseError } {
@@ -657,7 +657,7 @@ priv fn parse_ui_action(s: str, line_no: u64, col: u64) -> UiAction fails { Pars
     fail ParseError {
         line: line_no,
         col: col,
-        message: "unknown Ui action '$s'",
+        message: "unknown Peter action '$s'",
     }
 }
 
@@ -666,7 +666,7 @@ priv fn parse_ui(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
         fail ParseError {
             line: line_no,
             col: cl.cmd_col,
-            message: "Ui requires an action",
+            message: "Peter requires an action",
         }
     }
     let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
@@ -674,7 +674,7 @@ priv fn parse_ui(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
         fail ParseError {
             line: line_no,
             col: raw_args[0].col,
-            message: "Ui requires an action",
+            message: "Peter requires an action",
         }
     }
     let action = parse_ui_action(raw_args[0].text, line_no, raw_args[0].col)?
@@ -684,7 +684,7 @@ priv fn parse_ui(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
             fail ParseError {
                 line: line_no,
                 col: raw_args[i].col,
-                message: "empty argument in Ui",
+                message: "empty argument in Peter",
             }
         }
         args.push(parse_expr(raw_args[i].text, line_no, raw_args[i].col)?)
@@ -694,7 +694,7 @@ priv fn parse_ui(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
         fail ParseError {
             line: line_no,
             col: cl.cmd_col,
-            message: "Ui $name takes no extra arguments",
+            message: "Peter $name takes no extra arguments",
         }
     }
     .Ui { action: action, args: args, line: line_no }
@@ -872,7 +872,7 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
     if (cl.cmd == "Bait") {
         return .Some(parse_bait(cl, line_no)?)
     }
-    if (cl.cmd == "Ui") {
+    if (cl.cmd == "Peter") {
         return .Some(parse_ui(cl, line_no)?)
     }
     if (cl.cmd == "Fall" || cl.cmd == "Veganos" || cl.cmd == "NeuerFall" || cl.cmd == "Efraumas") {
