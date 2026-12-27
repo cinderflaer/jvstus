@@ -4,6 +4,7 @@ test "type_tag_name_and_error_format" {
     assert TypeTag.name(.Str) == "str"
     assert TypeTag.name(.Int) == "int"
     assert TypeTag.name(.Bool) == "bool"
+    assert TypeTag.name(.List) == "list"
     assert TypeTag.name(.Any) == "any"
     let e = ParseError { line: 3, col: 5, message: "bad token" }
     assert e.format() == "parse error at line 3:5: bad token"
@@ -222,6 +223,83 @@ efraumas
     }
 }
 
+test "list_literals_and_indexing" {
+    let e1 = parse_line("eli regal: list, []", 1)?
+    assert e1 == .Some(.Eli { name: "regal", typ: .Some(.List), value: .ListLit([]), line: 1 })
+
+    let e2 = parse_line("eli z, [1, \"a\", [2]]", 2)?
+    assert e2 == .Some(.Eli {
+        name: "z",
+        typ: .None,
+        value: .ListLit([.IntLit(1), .StrLit("a"), .ListLit([.IntLit(2)])]),
+        line: 2,
+    })
+
+    let w1 = parse_line("eli regal[23], \"x\"", 3)?
+    assert w1 == .Some(.EliIndex {
+        name: "regal",
+        indices: [.IntLit(23)],
+        typ: .None,
+        value: .StrLit("x"),
+        line: 3,
+    })
+
+    let w2 = parse_line("eli welt[23][4]: str, \"y\"", 4)?
+    assert w2 == .Some(.EliIndex {
+        name: "welt",
+        indices: [.IntLit(23), .IntLit(4)],
+        typ: .Some(.Str),
+        value: .StrLit("y"),
+        line: 4,
+    })
+
+    let w3 = parse_line("eli welt[pick(1, 3)][i], \"z\"", 5)?
+    assert w3 == .Some(.EliIndex {
+        name: "welt",
+        indices: [.Call { name: "pick", args: [.IntLit(1), .IntLit(3)] }, .Var("i")],
+        typ: .None,
+        value: .StrLit("z"),
+        line: 5,
+    })
+
+    let r1 = parse_line("bob welt[23][4]", 6)?
+    assert r1 == .Some(.Bob {
+        args: [.Index {
+            base: Box.new(.Index { base: Box.new(.Var("welt")), index: Box.new(.IntLit(23)) }),
+            index: Box.new(.IntLit(4)),
+        }],
+        line: 6,
+    })
+
+    let r2 = parse_line("bob a[b[1]]", 7)?
+    assert r2 == .Some(.Bob {
+        args: [.Index {
+            base: Box.new(.Var("a")),
+            index: Box.new(.Index { base: Box.new(.Var("b")), index: Box.new(.IntLit(1)) }),
+        }],
+        line: 7,
+    })
+
+    let r3 = parse_line("bob get_list()[1], [10, 20][2], \"Hallo\"[1], pick(1, 6)", 8)?
+    assert r3 == .Some(.Bob {
+        args: [
+            .Index { base: Box.new(.Call { name: "get_list", args: [] }), index: Box.new(.IntLit(1)) },
+            .Index { base: Box.new(.ListLit([.IntLit(10), .IntLit(20)])), index: Box.new(.IntLit(2)) },
+            .Index { base: Box.new(.StrLit("Hallo")), index: Box.new(.IntLit(1)) },
+            .Call { name: "pick", args: [.IntLit(1), .IntLit(6)] },
+        ],
+        line: 8,
+    })
+}
+
+test "bait_rage_parsing" {
+    let b1 = parse_line("bait rage", 1)?
+    assert b1 == .Some(.Bait { kind: .Rage, args: [], line: 1 })
+
+    let b2 = parse_line("bait rage, \"kaputt\", 42", 2)?
+    assert b2 == .Some(.Bait { kind: .Rage, args: [.StrLit("kaputt"), .IntLit(42)], line: 2 })
+}
+
 test "neuerfall_space_comma_call_with_parens_in_args" {
     let src = """
 neuerfall greet, msg: str
@@ -275,6 +353,17 @@ test "parse_errors" {
         "fall true",
         "veganos 3",
         "efraumas",
+        "bob [1, 2",
+        "bob 1]",
+        "bob ([1, 2)]",
+        "bob a[]",
+        "eli regal[], \"x\"",
+        "eli 123[1], \"x\"",
+        "eli a[1]: foo, \"x\"",
+        "bait",
+        "bait foo",
+        "bait rage, ",
+        "neuerfall bait\nveg\nefraumas",
     ]
     for src in cases {
         let failed = false

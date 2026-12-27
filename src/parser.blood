@@ -2,6 +2,7 @@ namespace jvstus
 
 priv struct EliTarget {
     name: str
+    indices: Vec<Expr>
     typ: Option<TypeTag>
 }
 
@@ -37,7 +38,8 @@ priv fn is_keyword(s: str) -> bool {
         s == "veganos" ||
         s == "efraumas" ||
         s == "tom" ||
-        s == "neuerfall"
+        s == "neuerfall" ||
+        s == "bait"
 }
 
 priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseError } {
@@ -49,6 +51,9 @@ priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseE
     }
     if (s == "bool") {
         return .Bool
+    }
+    if (s == "list") {
+        return .List
     }
     if (s == "any") {
         return .Any
@@ -170,7 +175,115 @@ priv fn try_parse_call(raw: str, line_no: u64, col: u64) -> Option<CallParts> fa
     .Some(CallParts { name: name, args: args })
 }
 
-priv fn parse_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError } {
+priv fn find_matching_close(raw: str, open_pos: u64, open_ch: u8, close_ch: u8, line_no: u64, col: u64) -> u64 fails { ParseError } {
+    let depth: u64 = 0
+    let in_quote: u8 = 0
+    let escaped: bool = false
+    for i in open_pos..raw.len() {
+        let b = raw.byte(i)
+        if (in_quote != 0) {
+            if (escaped) {
+                escaped = false
+            } else if (b == '\\') {
+                escaped = true
+            } else if (b == in_quote) {
+                in_quote = 0
+            }
+        } else if (b == '"' || b == '\'') {
+            in_quote = b
+        } else if (b == open_ch) {
+            depth += 1
+        } else if (b == close_ch) {
+            depth -= 1
+            if (depth == 0) {
+                return i
+            }
+        }
+    }
+    let msg = if (close_ch == ']') { "unclosed '['" } else { "unclosed '('" }
+    fail ParseError {
+        line: line_no,
+        col: col + open_pos,
+        message: msg,
+    }
+}
+
+priv fn find_quote_close(raw: str, start: u64, quote: u8, line_no: u64, col: u64) -> u64 fails { ParseError } {
+    let escaped: bool = false
+    for i in (start + 1)..raw.len() {
+        let b = raw.byte(i)
+        if (escaped) {
+            escaped = false
+        } else if (b == '\\') {
+            escaped = true
+        } else if (b == quote) {
+            return i
+        }
+    }
+    fail ParseError {
+        line: line_no,
+        col: col + start,
+        message: "unterminated string literal",
+    }
+}
+
+priv fn find_primary_end(raw: str, line_no: u64, col: u64) -> u64 fails { ParseError } {
+    let first = raw.byte(0)
+    if (first == '"' || first == '\'') {
+        let close = find_quote_close(raw, 0, first, line_no, col)?
+        return close + 1
+    }
+    if (first == '[') {
+        let close = find_matching_close(raw, 0, '[', ']', line_no, col)?
+        return close + 1
+    }
+    let in_quote: u8 = 0
+    let escaped: bool = false
+    let paren_depth: u64 = 0
+    for i in 0..raw.len() {
+        let b = raw.byte(i)
+        if (in_quote != 0) {
+            if (escaped) {
+                escaped = false
+            } else if (b == '\\') {
+                escaped = true
+            } else if (b == in_quote) {
+                in_quote = 0
+            }
+        } else if (b == '"' || b == '\'') {
+            in_quote = b
+        } else if (b == '(') {
+            paren_depth += 1
+        } else if (b == ')' && paren_depth > 0) {
+            paren_depth -= 1
+        } else if (b == '[' && paren_depth == 0) {
+            return i
+        }
+    }
+    raw.len()
+}
+
+priv fn parse_list_lit(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError } {
+    let inner_span = trim_span(raw, 1, raw.len() - 1)
+    let items: Vec<Expr> = []
+    if (inner_span.start < inner_span.end) {
+        let inner = copy_slice(raw, inner_span.start, inner_span.end)
+        let raw_args = split_comma_args(inner, col + inner_span.start, line_no)?
+        for a in raw_args {
+            if (a.text.is_empty()) {
+                fail ParseError {
+                    line: line_no,
+                    col: a.col,
+                    message: "empty element in list literal",
+                }
+            }
+            items.push(parse_expr(a.text, line_no, a.col)?)
+        }
+    }
+    .ListLit(items)
+}
+
+priv fn parse_primary_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError } {
     if (raw.is_empty()) {
         fail ParseError {
             line: line_no,
@@ -182,6 +295,9 @@ priv fn parse_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError 
     if (first == '"' || first == '\'') {
         let s = unescape_string(raw, first, line_no, col)?
         return .StrLit(s)
+    }
+    if (first == '[') {
+        return parse_list_lit(raw, line_no, col)?
     }
     let maybe_call = try_parse_call(raw, line_no, col)?
     if (maybe_call is .Some(call)) {
@@ -218,6 +334,118 @@ priv fn parse_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError 
     }
 }
 
+priv fn parse_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError } {
+    if (raw.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: col,
+            message: "expected expression",
+        }
+    }
+    let end = find_primary_end(raw, line_no, col)?
+    let primary_span = trim_span(raw, 0, end)
+    let primary = copy_slice(raw, primary_span.start, primary_span.end)
+    let cur = parse_primary_expr(primary, line_no, col + primary_span.start)?
+    let pos = skip_ws(raw, end)
+    while (pos < raw.len()) {
+        if (raw.byte(pos) != '[') {
+            fail ParseError {
+                line: line_no,
+                col: col + pos,
+                message: "unexpected trailing text after expression",
+            }
+        }
+        let close = find_matching_close(raw, pos, '[', ']', line_no, col)?
+        let idx_span = trim_span(raw, pos + 1, close)
+        if (idx_span.start >= idx_span.end) {
+            fail ParseError {
+                line: line_no,
+                col: col + pos + 1,
+                message: "empty index expression",
+            }
+        }
+        let idx_str = copy_slice(raw, idx_span.start, idx_span.end)
+        let idx_expr = parse_expr(idx_str, line_no, col + idx_span.start)?
+        cur = .Index { base: Box.new(cur), index: Box.new(idx_expr) }
+        pos = skip_ws(raw, close + 1)
+    }
+    cur
+}
+
+priv fn find_top_colon(raw: str) -> Option<u64> {
+    let in_quote: u8 = 0
+    let escaped: bool = false
+    let depth: u64 = 0
+    for i in 0..raw.len() {
+        let b = raw.byte(i)
+        if (in_quote != 0) {
+            if (escaped) {
+                escaped = false
+            } else if (b == '\\') {
+                escaped = true
+            } else if (b == in_quote) {
+                in_quote = 0
+            }
+        } else if (b == '"' || b == '\'') {
+            in_quote = b
+        } else if (b == '(' || b == '[') {
+            depth += 1
+        } else if ((b == ')' || b == ']') && depth > 0) {
+            depth -= 1
+        } else if (b == ':' && depth == 0) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn parse_index_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { ParseError } {
+    let first_br = find_primary_end(raw, line_no, col)?
+    if (first_br >= raw.len() || raw.byte(first_br) != '[') {
+        if (!is_valid_ident(raw)) {
+            fail ParseError {
+                line: line_no,
+                col: col,
+                message: "invalid variable name '$raw'",
+            }
+        }
+        return EliTarget { name: raw.clone(), indices: [], typ: .None }
+    }
+    let name_span = trim_span(raw, 0, first_br)
+    let name = copy_slice(raw, name_span.start, name_span.end)
+    if (!is_valid_ident(name)) {
+        fail ParseError {
+            line: line_no,
+            col: col + name_span.start,
+            message: "invalid variable name '$name'",
+        }
+    }
+    let indices: Vec<Expr> = []
+    let pos = first_br
+    while (pos < raw.len()) {
+        if (raw.byte(pos) != '[') {
+            fail ParseError {
+                line: line_no,
+                col: col + pos,
+                message: "unexpected trailing text in eli target",
+            }
+        }
+        let close = find_matching_close(raw, pos, '[', ']', line_no, col)?
+        let idx_span = trim_span(raw, pos + 1, close)
+        if (idx_span.start >= idx_span.end) {
+            fail ParseError {
+                line: line_no,
+                col: col + pos + 1,
+                message: "empty index expression in eli target",
+            }
+        }
+        let idx_str = copy_slice(raw, idx_span.start, idx_span.end)
+        indices.push(parse_expr(idx_str, line_no, col + idx_span.start)?)
+        pos = skip_ws(raw, close + 1)
+    }
+    EliTarget { name: name, indices: indices, typ: .None }
+}
+
 priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { ParseError } {
     if (raw.is_empty()) {
         fail ParseError {
@@ -226,34 +454,15 @@ priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { 
             message: "expected variable name in eli",
         }
     }
-    let colon_pos: Option<u64> = .None
-    for i in 0..raw.len() {
-        if (raw.byte(i) == ':') {
-            colon_pos = .Some(i)
-            break
-        }
-    }
+    let colon_pos = find_top_colon(raw)
     match colon_pos {
         .None => {
-            if (!is_valid_ident(raw)) {
-                fail ParseError {
-                    line: line_no,
-                    col: col,
-                    message: "invalid variable name '$raw'",
-                }
-            }
-            EliTarget { name: raw.clone(), typ: .None }
+            parse_index_target(raw, line_no, col)?
         }
         .Some(pos) => {
-            let name_span = trim_span(raw, 0, pos)
-            let name = copy_slice(raw, name_span.start, name_span.end)
-            if (!is_valid_ident(name)) {
-                fail ParseError {
-                    line: line_no,
-                    col: col + name_span.start,
-                    message: "invalid variable name '$name'",
-                }
-            }
+            let lhs_span = trim_span(raw, 0, pos)
+            let lhs = copy_slice(raw, lhs_span.start, lhs_span.end)
+            let target = parse_index_target(lhs, line_no, col + lhs_span.start)?
             let typ_span = trim_span(raw, pos + 1, raw.len())
             if (typ_span.start >= typ_span.end) {
                 fail ParseError {
@@ -264,7 +473,7 @@ priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { 
             }
             let typ_str = copy_slice(raw, typ_span.start, typ_span.end)
             let typ = parse_type_tag(typ_str, line_no, col + typ_span.start)?
-            EliTarget { name: name, typ: .Some(typ) }
+            EliTarget { name: target.name, indices: target.indices, typ: .Some(typ) }
         }
     }
 }
@@ -383,6 +592,48 @@ priv fn parse_tom(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
     .Tom { target: target, prompt: prompt, line: line_no }
 }
 
+priv fn parse_bait_kind(s: str, line_no: u64, col: u64) -> BaitKind fails { ParseError } {
+    if (s == "rage") {
+        return .Rage
+    }
+    fail ParseError {
+        line: line_no,
+        col: col,
+        message: "unknown bait kind '$s' (supported: rage)",
+    }
+}
+
+priv fn parse_bait(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "bait requires a kind (supported: rage)",
+        }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    if (raw_args[0].text.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: raw_args[0].col,
+            message: "bait requires a kind (supported: rage)",
+        }
+    }
+    let kind = parse_bait_kind(raw_args[0].text, line_no, raw_args[0].col)?
+    let args: Vec<Expr> = []
+    for i in 1..raw_args.len() {
+        if (raw_args[i].text.is_empty()) {
+            fail ParseError {
+                line: line_no,
+                col: raw_args[i].col,
+                message: "empty argument in bait",
+            }
+        }
+        args.push(parse_expr(raw_args[i].text, line_no, raw_args[i].col)?)
+    }
+    .Bait { kind: kind, args: args, line: line_no }
+}
+
 priv fn parse_neuerfall_header(cl: CommandLine, line_no: u64) -> BlockFrame fails { ParseError } {
     if (cl.rest.is_empty()) {
         fail ParseError {
@@ -411,6 +662,13 @@ priv fn parse_neuerfall_header(cl: CommandLine, line_no: u64) -> BlockFrame fail
     let seen: Set<str> = Set.new()
     for i in 1..raw_args.len() {
         let target = parse_eli_target(raw_args[i].text, line_no, raw_args[i].col)?
+        if (!target.indices.is_empty()) {
+            fail ParseError {
+                line: line_no,
+                col: raw_args[i].col,
+                message: "indexed target not allowed in parameter list",
+            }
+        }
         if (seen.contains(target.name)) {
             fail ParseError {
                 line: line_no,
@@ -520,6 +778,15 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
         }
         let target = parse_eli_target(raw_args[0].text, line_no, raw_args[0].col)?
         let val = parse_expr(raw_args[1].text, line_no, raw_args[1].col)?
+        if (!target.indices.is_empty()) {
+            return .Some(.EliIndex {
+                name: target.name,
+                indices: target.indices,
+                typ: target.typ,
+                value: val,
+                line: line_no,
+            })
+        }
         return .Some(.Eli {
             name: target.name,
             typ: target.typ,
@@ -535,6 +802,9 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
     }
     if (cl.cmd == "tom") {
         return .Some(parse_tom(cl, line_no)?)
+    }
+    if (cl.cmd == "bait") {
+        return .Some(parse_bait(cl, line_no)?)
     }
     if (cl.cmd == "fall" || cl.cmd == "veganos" || cl.cmd == "neuerfall" || cl.cmd == "efraumas") {
         fail ParseError {

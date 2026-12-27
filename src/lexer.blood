@@ -114,8 +114,8 @@ priv fn split_comma_args(src: str, base_col: u64, line_no: u64) -> Vec<ArgSlice>
     let i: u64 = 0
     let in_quote: u8 = 0
     let quote_col: u64 = base_col
-    let paren_depth: u64 = 0
-    let open_paren_col: u64 = base_col
+    let delims: Vec<u8> = []
+    let delim_cols: Vec<u64> = []
     let escaped: bool = false
 
     while (i < src.len()) {
@@ -132,20 +132,32 @@ priv fn split_comma_args(src: str, base_col: u64, line_no: u64) -> Vec<ArgSlice>
             in_quote = b
             quote_col = base_col + i
         } else if (b == '(') {
-            if (paren_depth == 0) {
-                open_paren_col = base_col + i
+            delims.push(')')
+            delim_cols.push(base_col + i)
+        } else if (b == '[') {
+            delims.push(']')
+            delim_cols.push(base_col + i)
+        } else if (b == ')' || b == ']') {
+            let expected = delims.pop() catch {
+                NotFound { .. } => fail ParseError {
+                    line: line_no,
+                    col: base_col + i,
+                    message: if (b == ')') { "unmatched ')'" } else { "unmatched ']'" },
+                }
             }
-            paren_depth += 1
-        } else if (b == ')') {
-            if (paren_depth == 0) {
+            let _ = delim_cols.pop() catch {
+                NotFound { .. } => 0
+            }
+            if (expected != b) {
+                let got_s = if (b == ')') { ")" } else { "]" }
+                let exp_s = if (expected == ')') { ")" } else { "]" }
                 fail ParseError {
                     line: line_no,
                     col: base_col + i,
-                    message: "unmatched ')'",
+                    message: "mismatched delimiter '$got_s' (expected '$exp_s')",
                 }
             }
-            paren_depth -= 1
-        } else if (b == ',' && paren_depth == 0) {
+        } else if (b == ',' && delims.is_empty()) {
             let span = trim_span(src, seg_start, i)
             out.push(ArgSlice {
                 text: copy_slice(src, span.start, span.end),
@@ -164,11 +176,14 @@ priv fn split_comma_args(src: str, base_col: u64, line_no: u64) -> Vec<ArgSlice>
         }
     }
 
-    if (paren_depth != 0) {
+    if (!delims.is_empty()) {
+        let open_delim = delims.pop() catch { NotFound { .. } => ')' }
+        let open_col = delim_cols.pop() catch { NotFound { .. } => base_col }
+        let msg = if (open_delim == ')') { "unclosed '('" } else { "unclosed '['" }
         fail ParseError {
             line: line_no,
-            col: open_paren_col,
-            message: "unclosed '('",
+            col: open_col,
+            message: msg,
         }
     }
 
