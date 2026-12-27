@@ -51,6 +51,14 @@ Examples:
 - [examples/layers.jvstus](examples/layers.jvstus) — lists, 1-based layers/columns (`regal[23]`, `welt[23][4]`), and Scratch builtins.
 - [examples/ui_demo.jvstus](examples/ui_demo.jvstus) — interactive native UI + canvas stage demo.
 
+## Arch Linux (AUR)
+
+```sh
+yay -S jvstus
+# or
+paru -S jvstus
+```
+
 ## CLI Usage
 
 ```sh
