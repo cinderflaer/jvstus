@@ -149,6 +149,10 @@ bob "Unreachable"`,
   const codeHighlight = document.getElementById("code-highlight");
   const gutter = document.getElementById("line-gutter");
   const editorMeta = document.getElementById("editor-meta");
+  const autofixToggle = document.getElementById("autofix-toggle");
+  const acToast = document.getElementById("ac-toast");
+  const diagBar = document.getElementById("diag-bar");
+  const acPopup = document.getElementById("ac-popup");
   const stdinInput = document.getElementById("stdin-input");
   const stdinCount = document.getElementById("stdin-count");
   const presetSelect = document.getElementById("preset-select");
@@ -175,6 +179,15 @@ bob "Unreachable"`,
   let runSeq = 0;
   let inputDebounceTimer = null;
   let sliderDebounceTimer = null;
+  let diagTimer = null;
+  let toastTimer = null;
+  let acState = null;
+  let acSelectedIdx = 0;
+  let autoFixEnabled = true;
+  try {
+    const savedFix = localStorage.getItem("jvstus_autofix");
+    if (savedFix === "0") autoFixEnabled = false;
+  } catch {}
   const seed = 421337;
 
   const UI_STRINGS = {
@@ -185,6 +198,9 @@ bob "Unreachable"`,
       resetUi: "Reset UI",
       runTitle: "Run program (Ctrl+Enter)",
       resetTitle: "Clear replayed UI events and re-run",
+      autoFix: "Auto-Fix",
+      autoFixTitle: "Toggle live typo autocorrect on Space/Enter",
+      fixAll: "Fix All",
     },
     de: {
       tagline: "esoterische Blödsinn-Skriptsprache",
@@ -193,6 +209,9 @@ bob "Unreachable"`,
       resetUi: "UI zurücksetzen",
       runTitle: "Programm ausführen (Strg+Enter)",
       resetTitle: "UI-Events leeren und neu starten",
+      autoFix: "Auto-Fix",
+      autoFixTitle: "Live-Autokorrektur bei Leertaste/Enter umschalten",
+      fixAll: "Alle fixen",
     },
   };
 
@@ -229,6 +248,11 @@ bob "Unreachable"`,
       resetUiBtn.title = s.resetTitle;
     }
     if (runBtn) runBtn.title = s.runTitle;
+    if (autofixToggle) {
+      autofixToggle.textContent = s.autoFix;
+      autofixToggle.title = s.autoFixTitle;
+    }
+    scheduleDiagnostics();
 
     langDeBtn?.classList.toggle("active", currentLang === "de");
     langEnBtn?.classList.toggle("active", currentLang === "en");
@@ -744,20 +768,284 @@ bob "Unreachable"`,
     executeProgram();
   }
 
-  editor.addEventListener("input", updateGutter);
+  function flashToast(from, to) {
+    if (!acToast) return;
+    acToast.textContent = `${from} → ${to}`;
+    acToast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      acToast.hidden = true;
+    }, 2200);
+  }
+
+  function applySingleDiagnostic(diag) {
+    if (diag.kind === "unclosed") {
+      const next = editor.value.replace(/\s*$/, "") + diag.appendText;
+      editor.value = next;
+      updateGutter();
+      scheduleDiagnostics();
+      return;
+    }
+    editor.setRangeText(diag.to, diag.start, diag.end, "preserve");
+    flashToast(diag.from, diag.to);
+    updateGutter();
+    scheduleDiagnostics();
+  }
+
+  function applyAllDiagnostics(diags) {
+    const replacements = diags
+      .filter((d) => d.kind !== "unclosed")
+      .sort((a, b) => b.start - a.start);
+    let text = editor.value;
+    let count = 0;
+    for (const d of replacements) {
+      text = text.slice(0, d.start) + d.to + text.slice(d.end);
+      count++;
+    }
+    const unclosed = diags.find((d) => d.kind === "unclosed");
+    if (unclosed) {
+      text = text.replace(/\s*$/, "") + unclosed.appendText;
+      count++;
+    }
+    if (count > 0) {
+      editor.value = text;
+      updateGutter();
+      scheduleDiagnostics();
+      if (acToast) {
+        acToast.textContent =
+          currentLang === "de" ? `${count} korrigiert` : `Fixed ${count}`;
+        acToast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          acToast.hidden = true;
+        }, 2200);
+      }
+    }
+  }
+
+  function renderDiagnostics() {
+    if (!diagBar || !window.JVSTUS_AC) return;
+    const diags = window.JVSTUS_AC.analyzeCode(editor.value, currentLang);
+    if (diags.length === 0) {
+      diagBar.hidden = true;
+      diagBar.replaceChildren();
+      return;
+    }
+
+    diagBar.replaceChildren();
+    diagBar.hidden = false;
+
+    const shown = diags.slice(0, 4);
+    for (const d of shown) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "diag-chip";
+      chip.textContent = d.label;
+      chip.addEventListener("click", () => applySingleDiagnostic(d));
+      diagBar.appendChild(chip);
+    }
+
+    if (diags.length >= 2) {
+      const fixAllBtn = document.createElement("button");
+      fixAllBtn.type = "button";
+      fixAllBtn.className = "diag-fix-all";
+      fixAllBtn.textContent = UI_STRINGS[currentLang].fixAll;
+      fixAllBtn.addEventListener("click", () => applyAllDiagnostics(diags));
+      diagBar.appendChild(fixAllBtn);
+    }
+  }
+
+  function scheduleDiagnostics() {
+    clearTimeout(diagTimer);
+    diagTimer = setTimeout(renderDiagnostics, 120);
+  }
+
+  function hideAutocomplete() {
+    acState = null;
+    acSelectedIdx = 0;
+    if (acPopup) {
+      acPopup.hidden = true;
+      acPopup.replaceChildren();
+    }
+  }
+
+  function acceptAutocomplete(idx) {
+    if (!acState || !acState.items[idx]) return;
+    const item = acState.items[idx];
+    editor.setRangeText(item.insert, acState.replaceStart, acState.replaceEnd, "end");
+    hideAutocomplete();
+    updateGutter();
+    scheduleDiagnostics();
+  }
+
+  function positionAutocomplete() {
+    if (!acPopup) return;
+    const pos = editor.selectionStart;
+    const before = editor.value.slice(0, pos);
+    const lines = before.split("\n");
+    const lineIdx = lines.length - 1;
+    const col = lines[lineIdx].length;
+    const lineHeight = 19.375;
+    const charWidth = 7.52;
+    const top = Math.max(4, (lineIdx + 1) * lineHeight + 12 - editor.scrollTop);
+    const left = Math.max(6, col * charWidth + 14 - editor.scrollLeft);
+    const maxTop = Math.max(4, editor.clientHeight - 160);
+    const maxLeft = Math.max(6, editor.clientWidth - 260);
+    acPopup.style.top = `${Math.min(top, maxTop)}px`;
+    acPopup.style.left = `${Math.min(left, maxLeft)}px`;
+  }
+
+  function refreshAutocomplete() {
+    if (!acPopup || !window.JVSTUS_AC) return;
+    if (editor.selectionStart !== editor.selectionEnd) {
+      hideAutocomplete();
+      return;
+    }
+    const next = window.JVSTUS_AC.getCompletions(editor.value, editor.selectionStart);
+    if (!next) {
+      hideAutocomplete();
+      return;
+    }
+    acState = next;
+    acSelectedIdx = Math.min(acSelectedIdx, next.items.length - 1);
+    acPopup.replaceChildren();
+
+    next.items.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = idx === acSelectedIdx ? "ac-item active" : "ac-item";
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", idx === acSelectedIdx ? "true" : "false");
+
+      const lbl = document.createElement("span");
+      lbl.className = "ac-item-label";
+      lbl.textContent = item.label;
+
+      const det = document.createElement("span");
+      det.className = "ac-item-detail";
+      det.textContent = item.detail;
+
+      btn.append(lbl, det);
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        acceptAutocomplete(idx);
+      });
+      acPopup.appendChild(btn);
+    });
+
+    positionAutocomplete();
+    acPopup.hidden = false;
+  }
+
+  function syncAutofixButton() {
+    if (!autofixToggle) return;
+    autofixToggle.classList.toggle("active", autoFixEnabled);
+    autofixToggle.setAttribute("aria-pressed", autoFixEnabled ? "true" : "false");
+  }
+
+  editor.addEventListener("input", () => {
+    if (window.JVSTUS_AC && editor.selectionStart === editor.selectionEnd) {
+      const dedent = window.JVSTUS_AC.applyDedentIfEfraumas(
+        editor.value,
+        editor.selectionStart
+      );
+      if (dedent) {
+        editor.setRangeText(dedent.replacement, dedent.start, dedent.end, "end");
+      }
+    }
+    updateGutter();
+    scheduleDiagnostics();
+    refreshAutocomplete();
+  });
+  editor.addEventListener("blur", () => {
+    setTimeout(hideAutocomplete, 120);
+  });
   editor.addEventListener("scroll", () => {
     gutter.scrollTop = editor.scrollTop;
     if (codeHighlight) {
       codeHighlight.scrollTop = editor.scrollTop;
       codeHighlight.scrollLeft = editor.scrollLeft;
     }
+    if (acState) positionAutocomplete();
   });
   editor.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
       e.preventDefault();
+      hideAutocomplete();
       executeProgram();
       return;
     }
+
+    if (acState && !acPopup.hidden) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        acSelectedIdx = (acSelectedIdx + 1) % acState.items.length;
+        refreshAutocomplete();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        acSelectedIdx =
+          (acSelectedIdx - 1 + acState.items.length) % acState.items.length;
+        refreshAutocomplete();
+        return;
+      }
+      if (e.key === "Tab" || e.key === "Enter") {
+        e.preventDefault();
+        acceptAutocomplete(acSelectedIdx);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        hideAutocomplete();
+        return;
+      }
+    }
+
+    if (e.key === " " && autoFixEnabled && window.JVSTUS_AC) {
+      if (editor.selectionStart === editor.selectionEnd) {
+        const symbols = window.JVSTUS_AC.collectSymbols(editor.value);
+        const fix = window.JVSTUS_AC.tryAutoFixBeforeCursor(
+          editor.value,
+          editor.selectionStart,
+          symbols
+        );
+        if (fix) {
+          editor.setRangeText(fix.to, fix.start, fix.end, "end");
+          flashToast(fix.from, fix.to);
+          updateGutter();
+        }
+      }
+      return;
+    }
+
+    if (e.key === "Enter" && window.JVSTUS_AC) {
+      if (editor.selectionStart === editor.selectionEnd) {
+        if (autoFixEnabled) {
+          const symbols = window.JVSTUS_AC.collectSymbols(editor.value);
+          const fix = window.JVSTUS_AC.tryAutoFixBeforeCursor(
+            editor.value,
+            editor.selectionStart,
+            symbols
+          );
+          if (fix) {
+            editor.setRangeText(fix.to, fix.start, fix.end, "end");
+            flashToast(fix.from, fix.to);
+          }
+        }
+        const pos = editor.selectionStart;
+        const lineStart = editor.value.lastIndexOf("\n", pos - 1) + 1;
+        const lineBefore = editor.value.slice(lineStart, pos);
+        const indent = window.JVSTUS_AC.getSmartIndent(lineBefore);
+        e.preventDefault();
+        editor.setRangeText("\n" + indent, pos, pos, "end");
+        updateGutter();
+        scheduleDiagnostics();
+        hideAutocomplete();
+      }
+      return;
+    }
+
     if (e.key === "Tab") {
       e.preventDefault();
       const start = editor.selectionStart;
@@ -765,6 +1053,14 @@ bob "Unreachable"`,
       editor.setRangeText("  ", start, end, "end");
       updateGutter();
     }
+  });
+
+  autofixToggle?.addEventListener("click", () => {
+    autoFixEnabled = !autoFixEnabled;
+    try {
+      localStorage.setItem("jvstus_autofix", autoFixEnabled ? "1" : "0");
+    } catch {}
+    syncAutofixButton();
   });
 
   stdinInput.addEventListener("input", updateStdinMeta);
@@ -811,7 +1107,9 @@ bob "Unreachable"`,
   });
 
   updateStdinMeta();
+  syncAutofixButton();
   applyLang(currentLang);
   setView(currentView, false);
   loadPreset("ui_stage");
+  scheduleDiagnostics();
 })();

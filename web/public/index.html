@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>jvstus v0.4 — Online Interpreter</title>
-    <link rel="stylesheet" href="/style.css?v=0.4.3" />
+    <link rel="stylesheet" href="/style.css?v=0.4.4" />
   </head>
   <body>
     <header class="topbar">
@@ -57,8 +57,22 @@
       <section class="pane editor-pane" aria-label="Source code editor">
         <div class="pane-header">
           <span class="pane-title">script.jvstus</span>
-          <span class="pane-meta" id="editor-meta">0 lines</span>
+          <div class="editor-header-right">
+            <span class="ac-toast" id="ac-toast" aria-live="polite" hidden></span>
+            <button
+              id="autofix-toggle"
+              class="ac-toggle active"
+              type="button"
+              aria-pressed="true"
+              title="Toggle live typo autocorrect on Space/Enter"
+            >
+              Auto-Fix
+            </button>
+            <span class="pane-meta" id="editor-meta">0 lines</span>
+          </div>
         </div>
+
+        <div class="diag-bar" id="diag-bar" hidden></div>
 
         <div class="editor-shell">
           <pre class="gutter" id="line-gutter" aria-hidden="true">1</pre>
@@ -72,6 +86,7 @@
               autocapitalize="off"
               aria-label="jvstus source code"
             ></textarea>
+            <div class="ac-popup" id="ac-popup" role="listbox" aria-label="Code suggestions" hidden></div>
           </div>
         </div>
 
@@ -127,8 +142,9 @@
 
     <section class="docs-view" id="docs-view" aria-label="Documentation" hidden></section>
 
-    <script src="/highlight.js?v=0.4.3"></script>
-    <script src="/docs.js?v=0.4.3"></script>
-    <script src="/app.js?v=0.4.3"></script>
+    <script src="/highlight.js?v=0.4.4"></script>
+    <script src="/autocorrect.js?v=0.4.4"></script>
+    <script src="/docs.js?v=0.4.4"></script>
+    <script src="/app.js?v=0.4.4"></script>
   </body>
 </html>
