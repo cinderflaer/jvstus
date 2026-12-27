@@ -403,10 +403,7 @@ function serveStatic(reqPath, res) {
         sendJson(res, 500, { ok: false, error: "Failed to read asset" });
         return;
       }
-      req.socket?.setNoDelay(true);
-    res.socket?.setNoDelay(true);
-
-    res.writeHead(200, {
+      res.writeHead(200, {
         ...SECURITY_HEADERS,
         "Content-Type": contentType,
         "Content-Length": data.length,
