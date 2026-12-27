@@ -95,7 +95,7 @@ Bob "OS:", cfg["os"], "| Ver:", cfg["ver"], "| Cwd:", cfg["cwd"]
 Bob "Map Type:", TypeOf(cfg), "| Keys:", Keys(cfg)
 Bob "Files in /etc:", FsList("/etc")
 
-FsWrite "/tmp/state.json", JsonEncode(cfg)
+FsWrite("/tmp/state.json", JsonEncode(cfg))
 Bob "Saved /tmp/state.json ->", FsRead("/tmp/state.json")
 
 # Mini jvstus-in-jvstus runner reading /home/jvstus/hello.jvstus

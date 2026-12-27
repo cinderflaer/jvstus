@@ -92,7 +92,7 @@ Import Json
 Eli cfg, {"os": SysOs(), "ver": SysVersion(), "args": SysArgs()}
 Bob "Type:", TypeOf(cfg), "| Keys:", Keys(cfg)
 Bob "/etc:", FsList("/etc")
-FsWrite "/tmp/state.json", JsonEncode(cfg)
+FsWrite("/tmp/state.json", JsonEncode(cfg))
 Bob "Saved:", FsRead("/tmp/state.json")
 Veg 0`,
         },
@@ -290,7 +290,7 @@ Import Json
 Eli cfg, {"os": SysOs(), "ver": SysVersion(), "args": SysArgs()}
 Bob "Typ:", TypeOf(cfg), "| Keys:", Keys(cfg)
 Bob "/etc:", FsList("/etc")
-FsWrite "/tmp/state.json", JsonEncode(cfg)
+FsWrite("/tmp/state.json", JsonEncode(cfg))
 Bob "Gespeichert:", FsRead("/tmp/state.json")
 Veg 0`,
         },

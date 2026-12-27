@@ -60,7 +60,7 @@ Import Sys
 Import Json
 
 Eli cfg, {"os": SysOs(), "ver": SysVersion(), "args": SysArgs()}
-FsWrite "/tmp/state.json", JsonEncode(cfg)
+FsWrite("/tmp/state.json", JsonEncode(cfg))
 Bob "Saved:", FsRead("/tmp/state.json")
 Bob "Keys:", Keys(cfg), "| Type:", TypeOf(cfg)
 Bob "Files in /etc:", FsList("/etc")
