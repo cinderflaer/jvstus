@@ -182,6 +182,17 @@
         } catch {}
       });
 
+      source.addEventListener("fs", (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          if (data.by === clientId) return;
+          if (typeof data.rev === "number" && data.rev >= rev) {
+            rev = data.rev;
+          }
+          if (callbacks.onRemoteFs) callbacks.onRemoteFs(data);
+        } catch {}
+      });
+
       source.onerror = () => {
         if (es !== source) return;
         setStatus("connecting");
@@ -257,6 +268,25 @@
       flushCursor();
     }
 
+    async function pushFs(fsObj) {
+      if (!roomId) return;
+      try {
+        const res = await fetch(`/api/room/${encodeURIComponent(roomId)}/fs`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            client: clientId,
+            name,
+            fs: fsObj,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data.rev === "number" && data.rev > rev) rev = data.rev;
+        }
+      } catch {}
+    }
+
     async function runInRoom(payload) {
       if (!roomId) return null;
       const res = await fetch(`/api/room/${encodeURIComponent(roomId)}/run`, {
@@ -289,6 +319,7 @@
       leave,
       generateRoomId,
       pushUpdate,
+      pushFs,
       sendCursor,
       runInRoom,
       getShareUrl,

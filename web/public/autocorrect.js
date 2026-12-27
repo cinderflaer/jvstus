@@ -27,6 +27,8 @@
     "Color",
     "Hash",
     "Json",
+    "Fs",
+    "Sys",
   ];
   const STDLIB_SET = new Set(STDLIBS);
 
@@ -56,7 +58,7 @@
   const BOOL_SET = new Set(BOOLS);
 
   const BUILTINS = [
-    "Len", "Has", "Find", "Insert", "Remove", "Pick", "Int", "Str", "PeterVal", "TypeOf",
+    "Len", "Has", "Find", "Insert", "Remove", "Pick", "Int", "Str", "PeterVal", "TypeOf", "Keys", "Values",
     "MathAbs", "MathMin", "MathMax", "MathClamp", "MathPow", "MathSqrt", "MathDiv", "MathMod", "MathSign",
     "TextUpper", "TextLower", "TextTrim", "TextSplit", "TextJoin", "TextReplace",
     "TextContains", "TextStartsWith", "TextEndsWith", "TextReverse", "TextRepeat",
@@ -67,6 +69,8 @@
     "ColorRgb", "ColorMix", "ColorInvert", "ColorRandom",
     "HashFnv", "HashHex", "HashRot13", "HashBase64Encode", "HashBase64Decode",
     "JsonEncode", "JsonDecode",
+    "FsRead", "FsWrite", "FsAppend", "FsExists", "FsList", "FsDelete", "FsMkdir",
+    "SysArgs", "SysOs", "SysVersion", "SysCwd",
   ];
   const BUILTIN_SET = new Set(BUILTINS);
 

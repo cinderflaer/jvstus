@@ -83,6 +83,31 @@ Peter Stage, "canvas", 280, 150
 draw_scene 0
 Peter Show`,
 
+    selfhost: `#!/usr/bin/env jvstus
+# Fake Linux FS + Map + SysArgs + Self-Hosting Mini Interpreter (jvstus v0.7)
+Import Fs
+Import Sys
+Import Json
+Import Text
+
+Eli cfg, {"os": SysOs(), "ver": SysVersion(), "cwd": SysCwd(), "args": SysArgs()}
+Bob "OS:", cfg["os"], "| Ver:", cfg["ver"], "| Cwd:", cfg["cwd"]
+Bob "Map Type:", TypeOf(cfg), "| Keys:", Keys(cfg)
+Bob "Files in /etc:", FsList("/etc")
+
+FsWrite "/tmp/state.json", JsonEncode(cfg)
+Bob "Saved /tmp/state.json ->", FsRead("/tmp/state.json")
+
+# Mini jvstus-in-jvstus runner reading /home/jvstus/hello.jvstus
+Eli target, "/home/jvstus/hello.jvstus"
+Fall Len(SysArgs()), >=, 1
+  Eli target, SysArgs()[1]
+Efraumas
+Bob "--- Running", target, "---"
+Eli lines, TextSplit(FsRead(target), "\\n")
+Bob "Lines:", Len(lines), "| Line 1:", lines[1]
+Veg 0`,
+
     stdlib: `#!/usr/bin/env jvstus
 # Built-in Standard Libraries Showcase (jvstus v0.6)
 Import Math
@@ -177,7 +202,20 @@ Bob "Unreachable"`,
   const diagBar = document.getElementById("diag-bar");
   const acPopup = document.getElementById("ac-popup");
   const stdinInput = document.getElementById("stdin-input");
+  const cliArgsInput = document.getElementById("cli-args-input");
   const stdinCount = document.getElementById("stdin-count");
+  const tabUiBtn = document.getElementById("tab-ui");
+  const tabFsBtn = document.getElementById("tab-fs");
+  const fsPanel = document.getElementById("fs-panel");
+  const fsBadge = document.getElementById("fs-badge");
+  const fsQuotaText = document.getElementById("fs-quota-text");
+  const fsQuotaFill = document.getElementById("fs-quota-fill");
+  const fsFileList = document.getElementById("fs-file-list");
+  const fsActivePath = document.getElementById("fs-active-path");
+  const fsEditor = document.getElementById("fs-editor");
+  const fsNewBtn = document.getElementById("fs-new-btn");
+  const fsResetBtn = document.getElementById("fs-reset-btn");
+  const fsDeleteBtn = document.getElementById("fs-delete-btn");
   const presetSelect = document.getElementById("preset-select");
   const runBtn = document.getElementById("run-btn");
   const resetUiBtn = document.getElementById("reset-ui-btn");
@@ -385,6 +423,116 @@ Bob "Unreachable"`,
     }
     eventCountEl.hidden = false;
     eventCountEl.textContent = `${events.length} event${events.length === 1 ? "" : "s"}`;
+  }
+
+  const DEFAULT_VFS = {
+    "/etc/os-release":
+      'NAME="jvstusOS"\nVERSION="0.7.0 (Bullshit Edition)"\nID=jvstus\n',
+    "/etc/hostname": "jvstus-box\n",
+    "/etc/motd":
+      "Welcome to jvstusOS — Space separates command & args, comma separates args.\n",
+    "/home/jvstus/hello.jvstus":
+      'Bob "Hallo aus /home/jvstus/hello.jvstus!"\n',
+    "/home/jvstus/notes.txt": "Layer 23 nicht vergessen!\n",
+  };
+  const STORAGE_VFS = "jvstus_vfs_v07";
+  const MAX_VFS_FILES = 64;
+  const MAX_VFS_BYTES = 65536;
+
+  function loadLocalVfs() {
+    try {
+      const raw = localStorage.getItem(STORAGE_VFS);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {}
+    return { ...DEFAULT_VFS };
+  }
+
+  function saveLocalVfs() {
+    try {
+      localStorage.setItem(STORAGE_VFS, JSON.stringify(vfs));
+    } catch {}
+  }
+
+  let vfs = loadLocalVfs();
+  let activeFsPath = Object.keys(vfs).sort()[0] || null;
+
+  function computeVfsBytes(obj) {
+    let total = 0;
+    const enc = new TextEncoder();
+    for (const v of Object.values(obj)) {
+      total += enc.encode(String(v)).length;
+    }
+    return total;
+  }
+
+  function renderFsExplorer() {
+    const paths = Object.keys(vfs).sort();
+    const bytes = computeVfsBytes(vfs);
+    const kb = (bytes / 1024).toFixed(1);
+    const pct = Math.max(0, Math.min(100, (bytes / MAX_VFS_BYTES) * 100));
+
+    if (fsBadge) fsBadge.textContent = String(paths.length);
+    if (fsQuotaText) {
+      fsQuotaText.textContent = `${paths.length} / ${MAX_VFS_FILES} files · ${kb} KB / 64 KB`;
+    }
+    if (fsQuotaFill) fsQuotaFill.style.width = `${pct}%`;
+
+    if (activeFsPath && !Object.prototype.hasOwnProperty.call(vfs, activeFsPath)) {
+      activeFsPath = paths[0] || null;
+    }
+
+    if (fsFileList) {
+      fsFileList.replaceChildren();
+      for (const p of paths) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = p === activeFsPath ? "fs-file-item active" : "fs-file-item";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", p === activeFsPath ? "true" : "false");
+        btn.textContent = p;
+        btn.title = p;
+        btn.addEventListener("click", () => {
+          activeFsPath = p;
+          renderFsExplorer();
+        });
+        fsFileList.appendChild(btn);
+      }
+    }
+
+    if (fsActivePath) {
+      fsActivePath.textContent = activeFsPath || "(no file selected)";
+    }
+    if (fsDeleteBtn) {
+      fsDeleteBtn.disabled = !activeFsPath;
+    }
+    if (fsEditor) {
+      fsEditor.disabled = !activeFsPath;
+      const nextVal = activeFsPath ? String(vfs[activeFsPath] ?? "") : "";
+      if (document.activeElement !== fsEditor || fsEditor.value !== nextVal) {
+        fsEditor.value = nextVal;
+      }
+    }
+  }
+
+  function setRightTab(tab) {
+    const isFs = tab === "fs";
+    if (previewBody) previewBody.hidden = isFs;
+    if (fsPanel) fsPanel.hidden = !isFs;
+    tabUiBtn?.classList.toggle("active", !isFs);
+    tabFsBtn?.classList.toggle("active", isFs);
+    tabUiBtn?.setAttribute("aria-selected", !isFs ? "true" : "false");
+    tabFsBtn?.setAttribute("aria-selected", isFs ? "true" : "false");
+    if (isFs) renderFsExplorer();
+  }
+
+  function getCliArgs() {
+    if (!cliArgsInput || !cliArgsInput.value.trim()) return [];
+    return cliArgsInput.value.trim().split(/\s+/).slice(0, 32);
   }
 
   function getStdinLines() {
@@ -1055,6 +1203,14 @@ Bob "Unreachable"`,
               stdinInput.value = data.stdin.join("\n");
               updateStdinMeta();
             }
+            if (Array.isArray(data.args) && cliArgsInput) {
+              cliArgsInput.value = data.args.join(" ");
+            }
+            if (data.fs && typeof data.fs === "object" && !Array.isArray(data.fs)) {
+              vfs = data.fs;
+              saveLocalVfs();
+              renderFsExplorer();
+            }
             if (Array.isArray(data.events)) {
               events = data.events;
               updateEventBadge();
@@ -1105,6 +1261,13 @@ Bob "Unreachable"`,
           }
           renderPeerMarkers(lastPeers, myPeerId);
         },
+        onRemoteFs: (data) => {
+          if (data && data.fs && typeof data.fs === "object" && !Array.isArray(data.fs)) {
+            vfs = data.fs;
+            saveLocalVfs();
+            renderFsExplorer();
+          }
+        },
         onRemoteRun: (data) => {
           if (!data || !data.result) return;
           isApplyingRemote = true;
@@ -1112,6 +1275,11 @@ Bob "Unreachable"`,
             if (Array.isArray(data.events)) {
               events = data.events;
               updateEventBadge();
+            }
+            if (data.fs && typeof data.fs === "object" && !Array.isArray(data.fs)) {
+              vfs = data.fs;
+              saveLocalVfs();
+              renderFsExplorer();
             }
             if (typeof data.code === "string" && data.code !== editor.value) {
               const oldPos = editor.selectionStart || 0;
@@ -1153,6 +1321,8 @@ Bob "Unreachable"`,
     const payload = {
       code: editor.value,
       stdin: getStdinLines(),
+      args: getCliArgs(),
+      fs: vfs,
       events,
       seed,
     };
@@ -1170,6 +1340,12 @@ Bob "Unreachable"`,
         data = await res.json();
       }
       if (seq !== runSeq || !data) return;
+
+      if (data.fs && typeof data.fs === "object" && !Array.isArray(data.fs)) {
+        vfs = data.fs;
+        saveLocalVfs();
+        renderFsExplorer();
+      }
 
       renderConsole(data, data.ranBy || null);
       renderUiPreview(data.ui || null);
@@ -1594,7 +1770,53 @@ Bob "Unreachable"`,
     }
   });
 
+  tabUiBtn?.addEventListener("click", () => setRightTab("ui"));
+  tabFsBtn?.addEventListener("click", () => setRightTab("fs"));
+
+  fsEditor?.addEventListener("input", () => {
+    if (!activeFsPath) return;
+    vfs[activeFsPath] = fsEditor.value;
+    saveLocalVfs();
+    renderFsExplorer();
+    if (collab && collab.isConnected()) collab.pushFs(vfs);
+  });
+
+  fsNewBtn?.addEventListener("click", () => {
+    const raw = window.prompt("New virtual Linux file path:", "/home/jvstus/new.txt");
+    if (!raw) return;
+    const clean = raw.trim().startsWith("/") ? raw.trim() : `/home/jvstus/${raw.trim()}`;
+    if (Object.keys(vfs).length >= MAX_VFS_FILES && !Object.prototype.hasOwnProperty.call(vfs, clean)) {
+      window.alert("Virtual filesystem full (max 64 files).");
+      return;
+    }
+    if (!Object.prototype.hasOwnProperty.call(vfs, clean)) {
+      vfs[clean] = "";
+    }
+    activeFsPath = clean;
+    saveLocalVfs();
+    renderFsExplorer();
+    if (collab && collab.isConnected()) collab.pushFs(vfs);
+  });
+
+  fsDeleteBtn?.addEventListener("click", () => {
+    if (!activeFsPath) return;
+    delete vfs[activeFsPath];
+    activeFsPath = Object.keys(vfs).sort()[0] || null;
+    saveLocalVfs();
+    renderFsExplorer();
+    if (collab && collab.isConnected()) collab.pushFs(vfs);
+  });
+
+  fsResetBtn?.addEventListener("click", () => {
+    vfs = { ...DEFAULT_VFS };
+    activeFsPath = Object.keys(vfs).sort()[0] || null;
+    saveLocalVfs();
+    renderFsExplorer();
+    if (collab && collab.isConnected()) collab.pushFs(vfs);
+  });
+
   updateStdinMeta();
+  renderFsExplorer();
   syncAutofixButton();
   applyLang(currentLang);
   setView(currentView, false);

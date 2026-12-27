@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>jvstus v0.6 — Online Interpreter</title>
-    <link rel="stylesheet" href="/style.css?v=0.6.2" />
+    <title>jvstus v0.7 — Online Interpreter</title>
+    <link rel="stylesheet" href="/style.css?v=0.7.0" />
   </head>
   <body>
     <header class="topbar">
       <div class="brand">
         <span class="wordmark">jvstus</span>
-        <span class="version-pill">v0.6</span>
+        <span class="version-pill">v0.7</span>
         <nav class="seg-group" aria-label="View switch">
           <button id="nav-playground" class="seg-btn active" type="button" data-view="playground">
             Playground
@@ -31,6 +31,7 @@
         <label class="preset-label playground-only" for="preset-select" id="preset-label">Preset</label>
         <select id="preset-select" class="playground-only" aria-label="Load example preset">
           <option value="ui_stage">Peter UI + Stage</option>
+          <option value="selfhost">Linux FS + Map + Self-Host</option>
           <option value="stdlib">Stdlib Showcase</option>
           <option value="layers">Scratch Layers 23×4</option>
           <option value="countdown">Countdown &amp; Functions</option>
@@ -140,34 +141,95 @@
 
         <details class="stdin-drawer" id="stdin-drawer">
           <summary>
-            <span>stdin (<code>tom</code>)</span>
+            <span>stdin (<code>Tom</code>) &amp; CLI args (<code>SysArgs</code>)</span>
             <span class="pane-meta" id="stdin-count">0 lines</span>
           </summary>
+          <div class="drawer-args-row">
+            <label class="drawer-args-label" for="cli-args-input">Args</label>
+            <input
+              id="cli-args-input"
+              class="drawer-args-input"
+              type="text"
+              spellcheck="false"
+              placeholder="e.g. /home/jvstus/hello.jvstus foo"
+              aria-label="CLI arguments for SysArgs"
+            />
+          </div>
           <textarea
             id="stdin-input"
             rows="3"
             spellcheck="false"
-            placeholder="One line per tom prompt..."
-            aria-label="Standard input lines for tom"
+            placeholder="One line per Tom prompt..."
+            aria-label="Standard input lines for Tom"
           ></textarea>
         </details>
       </section>
 
       <section class="right-column">
-        <section class="pane preview-pane" aria-label="Native UI preview">
+        <section class="pane preview-pane" aria-label="Native UI preview and Linux filesystem">
           <div class="pane-header">
-            <span class="pane-title">Native UI Preview</span>
+            <div class="pane-tabs" role="tablist" aria-label="Output view">
+              <button
+                id="tab-ui"
+                class="pane-tab active"
+                type="button"
+                role="tab"
+                aria-selected="true"
+              >
+                Native UI
+              </button>
+              <button
+                id="tab-fs"
+                class="pane-tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                Linux FS
+                <span class="tab-badge" id="fs-badge">5</span>
+              </button>
+            </div>
             <span class="pane-meta" id="preview-meta">idle</span>
           </div>
           <div class="preview-body" id="preview-body">
             <div class="empty-state" id="empty-state">
               <p class="empty-title">No UI window open</p>
               <p class="empty-hint">
-                Add <code>ui window</code> and <code>ui show</code> to render an interactive native window preview.
+                Add <code>Peter Window</code> and <code>Peter Show</code> to render an interactive native window preview.
               </p>
               <button id="load-ui-preset-btn" class="btn btn-ghost" type="button">
                 Load Native UI + Stage
               </button>
+            </div>
+          </div>
+
+          <div class="fs-panel" id="fs-panel" hidden>
+            <div class="fs-toolbar">
+              <span class="fs-quota-text" id="fs-quota-text">0 files · 0.0 KB / 64 KB</span>
+              <div class="fs-actions">
+                <button id="fs-new-btn" class="btn btn-ghost fs-btn" type="button">+ New File</button>
+                <button id="fs-reset-btn" class="btn btn-ghost fs-btn" type="button">Reset FS</button>
+              </div>
+            </div>
+            <div class="fs-quota-track" aria-hidden="true">
+              <div class="fs-quota-fill" id="fs-quota-fill"></div>
+            </div>
+            <div class="fs-body">
+              <div class="fs-file-list" id="fs-file-list" role="listbox" aria-label="Virtual Linux files"></div>
+              <div class="fs-editor-col">
+                <div class="fs-editor-bar">
+                  <span class="fs-active-path" id="fs-active-path">(select a file)</span>
+                  <button id="fs-delete-btn" class="btn btn-ghost fs-btn" type="button" disabled>Delete</button>
+                </div>
+                <textarea
+                  id="fs-editor"
+                  class="fs-editor"
+                  spellcheck="false"
+                  disabled
+                  placeholder="Select or create a file in /home/jvstus or /tmp..."
+                  aria-label="Virtual file content"
+                ></textarea>
+              </div>
             </div>
           </div>
         </section>
@@ -191,10 +253,10 @@
 
     <section class="docs-view" id="docs-view" aria-label="Documentation" hidden></section>
 
-    <script src="/highlight.js?v=0.6.2"></script>
-    <script src="/autocorrect.js?v=0.6.2"></script>
-    <script src="/collab.js?v=0.6.2"></script>
-    <script src="/docs.js?v=0.6.2"></script>
-    <script src="/app.js?v=0.6.2"></script>
+    <script src="/highlight.js?v=0.7.0"></script>
+    <script src="/autocorrect.js?v=0.7.0"></script>
+    <script src="/collab.js?v=0.7.0"></script>
+    <script src="/docs.js?v=0.7.0"></script>
+    <script src="/app.js?v=0.7.0"></script>
   </body>
 </html>

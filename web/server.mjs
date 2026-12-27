@@ -10,13 +10,30 @@ const HOST = "127.0.0.1";
 const PORT = Number.parseInt(process.env.PORT || "8096", 10);
 const JVSTUS_BIN = process.env.JVSTUS_BIN || path.resolve(__dirname, "../jvstus");
 
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY_BYTES = 128 * 1024;
 const MAX_CODE_CHARS = 32768;
 const MAX_STDIN_LINES = 64;
 const MAX_STDIN_LINE_CHARS = 1024;
+const MAX_ARGS = 32;
+const MAX_ARG_CHARS = 256;
+const MAX_VFS_FILES = 64;
+const MAX_VFS_PATH_CHARS = 128;
+const MAX_VFS_FILE_CHARS = 32768;
+const MAX_VFS_TOTAL_BYTES = 65536;
 const MAX_EVENTS = 256;
 const EXEC_TIMEOUT_MS = 2000;
 const EXEC_MAX_BUFFER = 512 * 1024;
+
+const DEFAULT_VFS = {
+  "/etc/os-release":
+    'NAME="jvstusOS"\nVERSION="0.7.0 (Bullshit Edition)"\nID=jvstus\n',
+  "/etc/hostname": "jvstus-box\n",
+  "/etc/motd":
+    "Welcome to jvstusOS — Space separates command & args, comma separates args.\n",
+  "/home/jvstus/hello.jvstus":
+    'Bob "Hallo aus /home/jvstus/hello.jvstus!"\n',
+  "/home/jvstus/notes.txt": "Layer 23 nicht vergessen!\n",
+};
 
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_RUN = 60;
@@ -26,10 +43,13 @@ const syncRateBuckets = new Map();
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{2,32}$/;
 const CLIENT_ID_RE = /^[a-zA-Z0-9_-]{4,48}$/;
-const MAX_ROOMS = 64;
+const MAX_ROOMS = 256;
 const MAX_PEERS_PER_ROOM = 16;
-const EMPTY_ROOM_TTL_MS = 30 * 60 * 1000;
+const ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SSE_HEARTBEAT_MS = 20 * 1000;
+const ROOMS_FILE =
+  process.env.ROOMS_FILE || path.resolve(__dirname, "../data/rooms.json");
+let roomsSaveTimer = null;
 
 const PEER_COLORS = [
   "#D97757",
@@ -168,12 +188,55 @@ function validateStdin(stdin) {
   return { value: clean };
 }
 
+function validateArgs(args) {
+  if (args === undefined) return { value: [] };
+  if (!Array.isArray(args) || args.length > MAX_ARGS) {
+    return { error: `'args' must be an array of at most ${MAX_ARGS} strings` };
+  }
+  const clean = [];
+  for (const a of args) {
+    if (typeof a !== "string") return { error: "Each 'args' entry must be a string" };
+    if (a.length > MAX_ARG_CHARS) {
+      return { error: `Each 'args' entry must be at most ${MAX_ARG_CHARS} chars` };
+    }
+    clean.push(a);
+  }
+  return { value: clean };
+}
+
+function validateFs(fsObj) {
+  if (fsObj === undefined) return { value: null };
+  if (!fsObj || typeof fsObj !== "object" || Array.isArray(fsObj)) {
+    return { error: "'fs' must be a JSON object mapping paths to string content" };
+  }
+  const entries = Object.entries(fsObj);
+  if (entries.length > MAX_VFS_FILES) {
+    return { error: `'fs' exceeds max ${MAX_VFS_FILES} files` };
+  }
+  const clean = {};
+  let totalBytes = 0;
+  for (const [k, v] of entries) {
+    if (typeof k !== "string" || !k.startsWith("/") || k.length > MAX_VFS_PATH_CHARS) {
+      return { error: `Invalid VFS path '${k}' (must start with '/' and be <= ${MAX_VFS_PATH_CHARS} chars)` };
+    }
+    if (typeof v !== "string" || v.length > MAX_VFS_FILE_CHARS) {
+      return { error: `Invalid content for '${k}' (max ${MAX_VFS_FILE_CHARS} chars)` };
+    }
+    totalBytes += Buffer.byteLength(v, "utf8");
+    if (totalBytes > MAX_VFS_TOTAL_BYTES) {
+      return { error: `Virtual filesystem exceeds ${MAX_VFS_TOTAL_BYTES} byte quota` };
+    }
+    clean[k] = v;
+  }
+  return { value: clean };
+}
+
 function validateRunPayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "Payload must be a JSON object" };
   }
 
-  const { code, stdin = [], events = [], seed = 12345 } = body;
+  const { code, stdin = [], events = [], seed = 12345, fs: fsObj, args } = body;
 
   if (typeof code !== "string") {
     return { error: "'code' must be a string" };
@@ -184,6 +247,12 @@ function validateRunPayload(body) {
 
   const stdinRes = validateStdin(stdin);
   if (stdinRes.error) return stdinRes;
+
+  const argsRes = validateArgs(args);
+  if (argsRes.error) return argsRes;
+
+  const fsRes = validateFs(fsObj);
+  if (fsRes.error) return fsRes;
 
   if (!Array.isArray(events) || events.length > MAX_EVENTS) {
     return { error: `'events' must be an array of at most ${MAX_EVENTS} items` };
@@ -210,14 +279,16 @@ function validateRunPayload(body) {
   const cleanSeed =
     typeof seed === "number" && Number.isFinite(seed) ? Math.trunc(seed) : 12345;
 
-  return {
-    value: {
-      code,
-      stdin: stdinRes.value,
-      events: cleanEvents,
-      seed: cleanSeed,
-    },
+  const value = {
+    code,
+    stdin: stdinRes.value,
+    args: argsRes.value,
+    events: cleanEvents,
+    seed: cleanSeed,
   };
+  if (fsRes.value !== null) value.fs = fsRes.value;
+
+  return { value };
 }
 
 function runJvstus(payload) {
@@ -288,24 +359,138 @@ function runJvstus(payload) {
   });
 }
 
+function serializeRoomForDisk(room) {
+  return {
+    id: room.id,
+    rev: room.rev,
+    code: room.code,
+    stdin: room.stdin,
+    args: room.args,
+    fs: room.fs,
+    seed: room.seed,
+    events: room.events,
+    lastRun: room.lastRun,
+    lastRanBy: room.lastRanBy,
+    lastActivity: room.lastActivity || Date.now(),
+  };
+}
+
+function saveRoomsSync() {
+  try {
+    const dir = path.dirname(ROOMS_FILE);
+    fs.mkdirSync(dir, { recursive: true });
+    const now = Date.now();
+    const list = [];
+    for (const room of rooms.values()) {
+      if (room.peers.size === 0 && now - (room.lastActivity || now) > ROOM_TTL_MS) {
+        continue;
+      }
+      list.push(serializeRoomForDisk(room));
+    }
+    const tmp = `${ROOMS_FILE}.tmp.${process.pid}`;
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, rooms: list }), "utf8");
+    fs.renameSync(tmp, ROOMS_FILE);
+  } catch (err) {
+    console.error("Failed to save rooms:", err?.message || err);
+  }
+}
+
+function scheduleSaveRooms() {
+  if (roomsSaveTimer) return;
+  roomsSaveTimer = setTimeout(() => {
+    roomsSaveTimer = null;
+    saveRoomsSync();
+  }, 1000);
+  roomsSaveTimer.unref();
+}
+
+function loadRoomsSync() {
+  try {
+    if (!fs.existsSync(ROOMS_FILE)) return;
+    const raw = fs.readFileSync(ROOMS_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed?.rooms) ? parsed.rooms : [];
+    const now = Date.now();
+    for (const entry of list) {
+      if (!entry || !ROOM_ID_RE.test(entry.id)) continue;
+      const lastActivity = Number(entry.lastActivity) || now;
+      if (now - lastActivity > ROOM_TTL_MS) continue;
+      const fsRes = validateFs(entry.fs);
+      const argsRes = validateArgs(entry.args);
+      const stdinRes = validateStdin(entry.stdin);
+      rooms.set(entry.id, {
+        id: entry.id,
+        rev: Number(entry.rev) || 0,
+        code: typeof entry.code === "string" ? entry.code : null,
+        stdin: stdinRes.error ? [] : stdinRes.value,
+        args: argsRes.error ? [] : argsRes.value,
+        fs: fsRes.error || fsRes.value === null ? { ...DEFAULT_VFS } : fsRes.value,
+        seed: Number.isFinite(entry.seed) ? Math.trunc(entry.seed) : 421337,
+        events: Array.isArray(entry.events) ? entry.events.slice(0, MAX_EVENTS) : [],
+        lastRun: entry.lastRun || null,
+        lastRanBy: typeof entry.lastRanBy === "string" ? entry.lastRanBy : null,
+        nextColorIdx: 0,
+        lastActivity,
+        peers: new Map(),
+      });
+    }
+    console.log(`Loaded ${rooms.size} persisted room(s) from ${ROOMS_FILE}`);
+  } catch (err) {
+    console.error("Failed to load rooms:", err?.message || err);
+  }
+}
+
+function evictRoomsIfNeeded() {
+  if (rooms.size < MAX_ROOMS) return;
+  const now = Date.now();
+  // 1. Drop expired empty rooms (> 7 days)
+  for (const [id, room] of rooms) {
+    if (room.peers.size === 0 && now - (room.lastActivity || 0) > ROOM_TTL_MS) {
+      rooms.delete(id);
+    }
+  }
+  // 2. If still full, evict oldest empty room (LRU)
+  while (rooms.size >= MAX_ROOMS) {
+    let oldestId = null;
+    let oldestAt = Infinity;
+    for (const [id, room] of rooms) {
+      if (room.peers.size > 0) continue;
+      const ts = room.lastActivity || 0;
+      if (ts < oldestAt) {
+        oldestAt = ts;
+        oldestId = id;
+      }
+    }
+    if (!oldestId) break;
+    rooms.delete(oldestId);
+  }
+}
+
 function getOrCreateRoom(roomId) {
   let room = rooms.get(roomId);
-  if (room) return room;
+  if (room) {
+    room.lastActivity = Date.now();
+    return room;
+  }
+  evictRoomsIfNeeded();
   if (rooms.size >= MAX_ROOMS) return null;
   room = {
     id: roomId,
     rev: 0,
     code: null,
     stdin: [],
+    args: [],
+    fs: { ...DEFAULT_VFS },
     seed: 421337,
     events: [],
     lastRun: null,
     lastRanBy: null,
     nextColorIdx: 0,
-    emptySince: null,
+    lastActivity: Date.now(),
     peers: new Map(),
   };
   rooms.set(roomId, room);
+  scheduleSaveRooms();
   return room;
 }
 
@@ -338,15 +523,18 @@ function broadcast(room, eventName, data, excludeClientId) {
   }
 }
 
-// Garbage-collect rooms that have been empty for 30 minutes
+// Garbage-collect rooms inactive for > 7 days
 const gcTimer = setInterval(() => {
   const now = Date.now();
+  let removed = false;
   for (const [id, room] of rooms) {
-    if (room.peers.size === 0 && room.emptySince && now - room.emptySince > EMPTY_ROOM_TTL_MS) {
+    if (room.peers.size === 0 && now - (room.lastActivity || 0) > ROOM_TTL_MS) {
       rooms.delete(id);
+      removed = true;
     }
   }
-}, 5 * 60 * 1000);
+  if (removed) scheduleSaveRooms();
+}, 60 * 60 * 1000);
 gcTimer.unref();
 
 const heartbeatTimer = setInterval(() => {
@@ -476,13 +664,15 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
       res,
     };
     room.peers.set(clientId, peer);
-    room.emptySince = null;
+    room.lastActivity = Date.now();
 
     sseSend(res, "init", {
       id: room.id,
       rev: room.rev,
       code: room.code,
       stdin: room.stdin,
+      args: room.args,
+      fs: room.fs,
       seed: room.seed,
       events: room.events,
       lastRun: room.lastRun,
@@ -497,7 +687,7 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
       const current = room.peers.get(clientId);
       if (current && current.res === res) {
         room.peers.delete(clientId);
-        if (room.peers.size === 0) room.emptySince = Date.now();
+        room.lastActivity = Date.now();
         broadcast(room, "presence", { peers: serializePeers(room) });
       }
     });
@@ -548,6 +738,8 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
     room.code = body.code;
     room.stdin = stdinRes.value;
     room.rev += 1;
+    room.lastActivity = Date.now();
+    scheduleSaveRooms();
 
     const peer = room.peers.get(clientId);
     if (peer) {
@@ -612,6 +804,44 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
     return;
   }
 
+  if (req.method === "POST" && action === "fs") {
+    if (!checkRateLimit(syncRateBuckets, RATE_MAX_SYNC, ip)) {
+      sendJson(res, 429, { ok: false, error: "Sync rate limit exceeded" });
+      return;
+    }
+
+    const room = rooms.get(roomId);
+    if (!room) {
+      sendJson(res, 404, { ok: false, error: "Room not found" });
+      return;
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendJson(res, err.status || 400, { ok: false, error: err.message });
+      return;
+    }
+
+    const fsRes = validateFs(body.fs);
+    if (fsRes.error || fsRes.value === null) {
+      sendJson(res, 400, { ok: false, error: fsRes.error || "Missing 'fs' object" });
+      return;
+    }
+
+    const clientId = typeof body.client === "string" ? body.client : "";
+    const name = sanitizeName(body.name);
+    room.fs = fsRes.value;
+    room.rev += 1;
+    room.lastActivity = Date.now();
+    scheduleSaveRooms();
+
+    broadcast(room, "fs", { by: clientId, name, fs: room.fs, rev: room.rev }, clientId);
+    sendJson(res, 200, { ok: true, rev: room.rev });
+    return;
+  }
+
   if (req.method === "POST" && action === "run") {
     if (!checkRateLimit(runRateBuckets, RATE_MAX_RUN, ip)) {
       sendJson(res, 429, {
@@ -658,15 +888,26 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
 
     const clientId = typeof body.client === "string" ? body.client : "";
     const name = sanitizeName(body.name);
+    if (!validated.value.fs) {
+      validated.value.fs = room.fs;
+    }
     const result = await runJvstus(validated.value);
 
     room.code = validated.value.code;
     room.stdin = validated.value.stdin;
+    room.args = validated.value.args;
+    if (result.fs && typeof result.fs === "object" && !Array.isArray(result.fs)) {
+      room.fs = result.fs;
+    } else if (validated.value.fs) {
+      room.fs = validated.value.fs;
+    }
     room.events = validated.value.events;
     room.seed = validated.value.seed;
     room.lastRun = result;
     room.lastRanBy = name;
     room.rev += 1;
+    room.lastActivity = Date.now();
+    scheduleSaveRooms();
 
     const payload = {
       by: clientId,
@@ -674,6 +915,8 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
       rev: room.rev,
       code: room.code,
       stdin: room.stdin,
+      args: room.args,
+      fs: room.fs,
       events: room.events,
       seed: room.seed,
       result,
@@ -699,11 +942,11 @@ const server = http.createServer(async (req, res) => {
   const urlPath = parsedUrl.pathname;
 
   if (req.method === "GET" && urlPath === "/api/health") {
-    sendJson(res, 200, { ok: true, version: "0.6.0" });
+    sendJson(res, 200, { ok: true, version: "0.7.0" });
     return;
   }
 
-  const roomMatch = /^\/api\/room\/([^/]+)\/(stream|update|cursor|run)$/.exec(urlPath);
+  const roomMatch = /^\/api\/room\/([^/]+)\/(stream|update|cursor|fs|run)$/.exec(urlPath);
   if (roomMatch) {
     await handleRoomRoute(req, res, parsedUrl, roomMatch);
     return;
@@ -760,6 +1003,15 @@ const server = http.createServer(async (req, res) => {
 
   sendJson(res, 405, { ok: false, error: "Method not allowed" });
 });
+
+loadRoomsSync();
+
+for (const sig of ["SIGTERM", "SIGINT"]) {
+  process.on(sig, () => {
+    saveRoomsSync();
+    process.exit(0);
+  });
+}
 
 server.listen(PORT, HOST, () => {
   console.log(`jvstus-web listening on http://${HOST}:${PORT} (bin: ${JVSTUS_BIN})`);

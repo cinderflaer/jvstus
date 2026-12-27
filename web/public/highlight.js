@@ -13,6 +13,8 @@
     "Color",
     "Hash",
     "Json",
+    "Fs",
+    "Sys",
   ]);
   const BUILTINS = new Set([
     "Len",
@@ -25,6 +27,8 @@
     "Str",
     "PeterVal",
     "TypeOf",
+    "Keys",
+    "Values",
     "MathAbs", "MathMin", "MathMax", "MathClamp", "MathPow", "MathSqrt", "MathDiv", "MathMod", "MathSign",
     "TextUpper", "TextLower", "TextTrim", "TextSplit", "TextJoin", "TextReplace",
     "TextContains", "TextStartsWith", "TextEndsWith", "TextReverse", "TextRepeat",
@@ -35,6 +39,8 @@
     "ColorRgb", "ColorMix", "ColorInvert", "ColorRandom",
     "HashFnv", "HashHex", "HashRot13", "HashBase64Encode", "HashBase64Decode",
     "JsonEncode", "JsonDecode",
+    "FsRead", "FsWrite", "FsAppend", "FsExists", "FsList", "FsDelete", "FsMkdir",
+    "SysArgs", "SysOs", "SysVersion", "SysCwd",
   ]);
   const UI_ACTIONS = new Set([
     "Window",
@@ -155,7 +161,7 @@
         continue;
       }
 
-      if ("[],():<>=+-*/".includes(ch)) {
+      if ("[],(){}:<>=+-*/".includes(ch)) {
         pushSpan(frag, "hl-punct", ch);
         i++;
         isFirstToken = false;

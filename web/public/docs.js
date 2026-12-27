@@ -3,10 +3,10 @@
 
   const DOCS_CONTENT = {
     en: {
-      eyebrow: "jvstus v0.6.0 Reference",
-      title: "Automatic types, 8 stdlibs, strict PascalCase.",
+      eyebrow: "jvstus v0.7.0 Reference",
+      title: "Maps, Fake Linux FS, SysArgs & 10 stdlibs.",
       lead:
-        "jvstus is a minimal, line-based esoteric scripting language written in pure Blood 0.0.25. As of v0.6.0, types are 100% automatic (no more : Int / : Str clutter!), 8 built-in standard libraries load with Import, and Peter builds native Wayland/Win32 windows.",
+        "jvstus v0.7.0 adds first-class Maps ({}), Import Fs (real host FS on CLI, interactive 64-file Linux VFS in the browser), Import Sys (SysArgs/SysOs/SysVersion/SysCwd), and enough power to write a mini jvstus interpreter in jvstus itself.",
       tocTitle: "On this page",
       tryBtn: "Try in Playground",
       openPlayground: "Open Playground",
@@ -69,10 +69,10 @@ Veg 0`,
         },
         {
           id: "stdlib",
-          nav: "Standard Libraries",
-          title: "8 Built-in Standard Libraries (Import)",
+          nav: "Maps, Fs & Stdlibs",
+          title: "Maps ({}), Virtual Linux FS & 10 Standard Libraries",
           intro:
-            "Use Import <Lib> to unlock pure-Blood standard libraries. Calling a library function without importing it prints a helpful hint telling you which Import to add.",
+            "v0.7.0 ships first-class Maps ({} / {\"k\": v}, Keys/Values, nested Eli M[\"a\"][\"b\"]), plus 10 pure-Blood standard libraries unlocked via Import <Lib>. Open the Linux FS tab in the right pane to inspect or edit /etc and /home/jvstus live!",
           table: [
             ["Math", "Import Math", "MathAbs, MathMin, MathMax, MathClamp, MathPow, MathSqrt, MathDiv, MathMod, MathSign"],
             ["Text", "Import Text", "TextUpper, TextLower, TextTrim, TextSplit, TextJoin, TextReplace, TextContains, TextStartsWith, TextEndsWith, TextReverse, TextRepeat"],
@@ -81,19 +81,19 @@ Veg 0`,
             ["Time", "Import Time", "TimeUnix, TimeMillis, TimeFormat"],
             ["Color", "Import Color", "ColorRgb, ColorMix, ColorInvert, ColorRandom"],
             ["Hash", "Import Hash", "HashFnv, HashHex, HashRot13, HashBase64Encode, HashBase64Decode"],
-            ["Json", "Import Json", "JsonEncode, JsonDecode"],
+            ["Json", "Import Json", "JsonEncode, JsonDecode (supports Map <-> JSON objects!)"],
+            ["Fs", "Import Fs", "FsRead, FsWrite, FsAppend, FsExists, FsList, FsDelete, FsMkdir (sandboxed Linux VFS online!)"],
+            ["Sys", "Import Sys", "SysArgs, SysOs, SysVersion, SysCwd"],
           ],
-          code: `Import Math
-Import Text
-Import Lists
-Import Color
-Import Hash
+          code: `Import Fs
+Import Sys
+Import Json
 
-Eli nums, ListsRange(1, 5)
-Bob "Sum:", ListsSum(nums), "| 2^8:", MathPow(2, 8), "| sqrt(81):", MathSqrt(81)
-Bob "Text:", TextUpper("jvstus v0.6"), "| rev:", TextReverse("Peter")
-Bob "Color:", ColorMix("#D97757", "#181715", 45), "| inv:", ColorInvert("#D97757")
-Bob "Hash:", HashHex("jvstus"), "| rot13:", HashRot13("hello")
+Eli cfg, {"os": SysOs(), "ver": SysVersion(), "args": SysArgs()}
+Bob "Type:", TypeOf(cfg), "| Keys:", Keys(cfg)
+Bob "/etc:", FsList("/etc")
+FsWrite "/tmp/state.json", JsonEncode(cfg)
+Bob "Saved:", FsRead("/tmp/state.json")
 Veg 0`,
         },
         {
@@ -201,10 +201,10 @@ Peter Show`,
     },
 
     de: {
-      eyebrow: "jvstus v0.6.0 Referenz",
-      title: "Automatische Typen, 8 Stdlibs, striktes PascalCase.",
+      eyebrow: "jvstus v0.7.0 Referenz",
+      title: "Maps, Fake-Linux-FS, SysArgs & 10 Stdlibs.",
       lead:
-        "jvstus ist eine minimale, zeilenbasierte esoterische Skriptsprache in reinem Blood 0.0.25. Ab v0.6.0 sind alle Typen 100% automatisch (kein : Int / : Str mehr!), 8 eingebaute Standardbibliotheken lädst du per Import, und Peter baut echte native Wayland/Win32-Fenster.",
+        "jvstus v0.7.0 bringt echte Maps ({}), Import Fs (echtes Dateisystem in der CLI, interaktives 64-Datei-Linux-VFS im Browser), Import Sys (SysArgs/SysOs/SysVersion/SysCwd) und genug Power für einen Mini-jvstus-Interpreter in jvstus selbst.",
       tocTitle: "Auf dieser Seite",
       tryBtn: "In Playground testen",
       openPlayground: "Zum Playground",
@@ -267,10 +267,10 @@ Veg 0`,
         },
         {
           id: "stdlib",
-          nav: "Standardbibliotheken",
-          title: "8 eingebaute Standardbibliotheken (Import)",
+          nav: "Maps, Fs & Stdlibs",
+          title: "Maps ({}), Virtuelles Linux-FS & 10 Standardbibliotheken",
           intro:
-            "Per Import <Lib> schaltest du reine Blood-Standardbibliotheken frei. Ohne Import bekommst du eine klare Fehlermeldung, welches Import fehlt.",
+            "v0.7.0 bringt echte Maps ({} / {\"k\": v}, Keys/Values, verschachteltes Eli M[\"a\"][\"b\"]) sowie 10 reine Blood-Standardbibliotheken per Import <Lib>. Öffne rechts den Tab Linux FS, um /etc und /home/jvstus live anzusehen oder zu bearbeiten!",
           table: [
             ["Math", "Import Math", "MathAbs, MathMin, MathMax, MathClamp, MathPow, MathSqrt, MathDiv, MathMod, MathSign"],
             ["Text", "Import Text", "TextUpper, TextLower, TextTrim, TextSplit, TextJoin, TextReplace, TextContains, TextStartsWith, TextEndsWith, TextReverse, TextRepeat"],
@@ -279,19 +279,19 @@ Veg 0`,
             ["Time", "Import Time", "TimeUnix, TimeMillis, TimeFormat"],
             ["Color", "Import Color", "ColorRgb, ColorMix, ColorInvert, ColorRandom"],
             ["Hash", "Import Hash", "HashFnv, HashHex, HashRot13, HashBase64Encode, HashBase64Decode"],
-            ["Json", "Import Json", "JsonEncode, JsonDecode"],
+            ["Json", "Import Json", "JsonEncode, JsonDecode (unterstützt Map <-> JSON-Objekte!)"],
+            ["Fs", "Import Fs", "FsRead, FsWrite, FsAppend, FsExists, FsList, FsDelete, FsMkdir (Sandbox-Linux-VFS online!)"],
+            ["Sys", "Import Sys", "SysArgs, SysOs, SysVersion, SysCwd"],
           ],
-          code: `Import Math
-Import Text
-Import Lists
-Import Color
-Import Hash
+          code: `Import Fs
+Import Sys
+Import Json
 
-Eli nums, ListsRange(1, 5)
-Bob "Summe:", ListsSum(nums), "| 2^8:", MathPow(2, 8), "| sqrt(81):", MathSqrt(81)
-Bob "Text:", TextUpper("jvstus v0.6"), "| rev:", TextReverse("Peter")
-Bob "Farbe:", ColorMix("#D97757", "#181715", 45), "| inv:", ColorInvert("#D97757")
-Bob "Hash:", HashHex("jvstus"), "| rot13:", HashRot13("hallo")
+Eli cfg, {"os": SysOs(), "ver": SysVersion(), "args": SysArgs()}
+Bob "Typ:", TypeOf(cfg), "| Keys:", Keys(cfg)
+Bob "/etc:", FsList("/etc")
+FsWrite "/tmp/state.json", JsonEncode(cfg)
+Bob "Gespeichert:", FsRead("/tmp/state.json")
 Veg 0`,
         },
         {
