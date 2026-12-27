@@ -406,6 +406,21 @@ test "ui_all_actions" {
     assert parse_line("Peter Close", 18)? == .Some(.Ui { action: .Close, args: [], line: 18 })
 }
 
+test "aley_all_actions" {
+    assert parse_line("Aley Down", 1)? == .Some(.Aley { action: .Down, args: [], line: 1 })
+    assert parse_line("Aley Up", 2)? == .Some(.Aley { action: .Up, args: [], line: 2 })
+    assert parse_line("Aley Clear", 3)? == .Some(.Aley { action: .Clear, args: [], line: 3 })
+    assert parse_line("Aley Stamp", 4)? == .Some(.Aley { action: .Stamp, args: [], line: 4 })
+    assert parse_line("Aley Home", 5)? == .Some(.Aley { action: .Home, args: [], line: 5 })
+    assert parse_line("Aley Color, \"#D97757\"", 6)? == .Some(.Aley { action: .Color, args: [.StrLit("#D97757")], line: 6 })
+    assert parse_line("Aley Size, 4", 7)? == .Some(.Aley { action: .Size, args: [.IntLit(4)], line: 7 })
+    assert parse_line("Aley Move, 50", 8)? == .Some(.Aley { action: .Move, args: [.IntLit(50)], line: 8 })
+    assert parse_line("Aley Turn, 90", 9)? == .Some(.Aley { action: .Turn, args: [.IntLit(90)], line: 9 })
+    assert parse_line("Aley Angle, -45", 10)? == .Some(.Aley { action: .Angle, args: [.IntLit(-45)], line: 10 })
+    assert parse_line("Aley GoTo, 120, 80", 11)? == .Some(.Aley { action: .GoTo, args: [.IntLit(120), .IntLit(80)], line: 11 })
+    assert parse_line("Aley Bg, \"#181715\"", 12)? == .Some(.Aley { action: .Bg, args: [.StrLit("#181715")], line: 12 })
+}
+
 test "neuerfall_space_comma_call_with_parens_in_args" {
     let src = """
 NeuerFall greet, msg
@@ -490,6 +505,26 @@ test "parse_errors" {
         "Import 123",
         "Import Bob",
         "import Math",
+        "Aley",
+        "Aley unknown",
+        "Aley down",
+        "Aley goto, 1, 2",
+        "Aley Down, 1",
+        "Aley Up, 1",
+        "Aley Clear, 1",
+        "Aley Stamp, 1",
+        "Aley Home, 1",
+        "Aley Color",
+        "Aley Color, \"#fff\", 2",
+        "Aley Size",
+        "Aley Move",
+        "Aley Turn",
+        "Aley Angle",
+        "Aley Bg",
+        "Aley GoTo, 1",
+        "Aley GoTo, 1, 2, 3",
+        "Aley Move, ",
+        "aley Down",
         "Ui Window, \"t\", 320, 240",
         "peter Show",
         "bob \"nope\"",
@@ -531,6 +566,7 @@ test "parse_program_block_errors" {
         "NeuerFall Bait\nVeg\nEfraumas",
         "NeuerFall Peter\nVeg\nEfraumas",
         "NeuerFall Import\nVeg\nEfraumas",
+        "NeuerFall Aley\nVeg\nEfraumas",
         "NeuerFall f, x, x\nVeg\nEfraumas",
         "NeuerFall f\nBob \"unclosed\"",
         "Bob add(1, 2",

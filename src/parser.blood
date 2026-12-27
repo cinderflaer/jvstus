@@ -40,7 +40,8 @@ priv fn is_keyword(s: str) -> bool {
         s == "NeuerFall" ||
         s == "Bait" ||
         s == "Peter" ||
-        s == "Import"
+        s == "Import" ||
+        s == "Aley"
 }
 
 priv fn parse_cmp_op(s: str, line_no: u64, col: u64) -> CmpOp fails { ParseError } {
@@ -728,6 +729,74 @@ priv fn parse_ui(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
     .Ui { action: action, args: args, line: line_no }
 }
 
+priv fn parse_aley_action(s: str, line_no: u64, col: u64) -> AleyAction fails { ParseError } {
+    if (s == "Down") { return .Down }
+    if (s == "Up") { return .Up }
+    if (s == "Clear") { return .Clear }
+    if (s == "Color") { return .Color }
+    if (s == "Size") { return .Size }
+    if (s == "Move") { return .Move }
+    if (s == "Turn") { return .Turn }
+    if (s == "Angle") { return .Angle }
+    if (s == "GoTo") { return .GoTo }
+    if (s == "Stamp") { return .Stamp }
+    if (s == "Home") { return .Home }
+    if (s == "Bg") { return .Bg }
+    fail ParseError {
+        line: line_no,
+        col: col,
+        message: "unknown Aley action '$s'",
+    }
+}
+
+priv fn aley_expected_arity(action: AleyAction) -> u64 {
+    match action {
+        .Down | .Up | .Clear | .Stamp | .Home => 0
+        .Color | .Size | .Move | .Turn | .Angle | .Bg => 1
+        .GoTo => 2
+    }
+}
+
+priv fn parse_aley(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "Aley requires an action",
+        }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    if (raw_args[0].text.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: raw_args[0].col,
+            message: "Aley requires an action",
+        }
+    }
+    let action = parse_aley_action(raw_args[0].text, line_no, raw_args[0].col)?
+    let args: Vec<Expr> = []
+    for i in 1..raw_args.len() {
+        if (raw_args[i].text.is_empty()) {
+            fail ParseError {
+                line: line_no,
+                col: raw_args[i].col,
+                message: "empty argument in Aley",
+            }
+        }
+        args.push(parse_expr(raw_args[i].text, line_no, raw_args[i].col)?)
+    }
+    let want = aley_expected_arity(action)
+    if (args.len() != want) {
+        let name = raw_args[0].text
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "Aley $name expects $want argument(s) (got ${args.len()})",
+        }
+    }
+    .Aley { action: action, args: args, line: line_no }
+}
+
 priv fn parse_import(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
     if (cl.rest.is_empty()) {
         fail ParseError {
@@ -957,6 +1026,9 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
     }
     if (cl.cmd == "Import") {
         return .Some(parse_import(cl, line_no)?)
+    }
+    if (cl.cmd == "Aley") {
+        return .Some(parse_aley(cl, line_no)?)
     }
     if (cl.cmd == "Fall" || cl.cmd == "Veganos" || cl.cmd == "NeuerFall" || cl.cmd == "Efraumas") {
         fail ParseError {

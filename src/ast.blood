@@ -37,6 +37,22 @@ pub enum UiAction {
     Close
 }
 
+@derive(Copy, Eq)
+pub enum AleyAction {
+    Down
+    Up
+    Clear
+    Color
+    Size
+    Move
+    Turn
+    Angle
+    GoTo
+    Stamp
+    Home
+    Bg
+}
+
 @derive(Eq)
 pub struct MapEntry {
     pub key: Expr
@@ -77,6 +93,7 @@ pub enum Stmt {
     Bait { kind: BaitKind, args: Vec<Expr>, line: u64 }
     Ui { action: UiAction, args: Vec<Expr>, line: u64 }
     Import { name: str, is_file: bool, line: u64 }
+    Aley { action: AleyAction, args: Vec<Expr>, line: u64 }
 }
 
 @derive(Eq)
