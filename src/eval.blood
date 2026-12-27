@@ -1,0 +1,118 @@
+namespace jvstus
+
+@derive(Eq)
+pub enum Value {
+    Str(str)
+    Int(i64)
+    Bool(bool)
+}
+
+pub fn Value.display(v: Value) -> str {
+    match (v) {
+        .Str(s) => s.clone()
+        .Int(n) => "$n"
+        .Bool(b) => if (b) { "true" } else { "false" }
+    }
+}
+
+pub fn Value.type_tag(v: Value) -> TypeTag {
+    match (v) {
+        .Str(_) => .Str
+        .Int(_) => .Int
+        .Bool(_) => .Bool
+    }
+}
+
+@derive(Eq)
+pub struct RuntimeError {
+    pub line: u64
+    pub message: str
+}
+
+pub fn RuntimeError.format(e: RuntimeError) -> str {
+    if (e.line > 0) {
+        "line ${e.line}: runtime error: ${e.message}"
+    } else {
+        "runtime error: ${e.message}"
+    }
+}
+
+pub struct Env {
+    pub vars: Map<str, Value>
+}
+
+pub fn Env.new() -> Env {
+    Env { vars: Map.new() }
+}
+
+priv fn clone_value(v: Value) -> Value {
+    match (v) {
+        .Str(s) => .Str(s.clone())
+        .Int(n) => .Int(n)
+        .Bool(b) => .Bool(b)
+    }
+}
+
+priv fn eval_expr(env: Env, expr: Expr, line: u64) -> Value fails { RuntimeError } {
+    match (expr) {
+        .StrLit(s) => .Str(s.clone())
+        .IntLit(n) => .Int(n)
+        .BoolLit(b) => .Bool(b)
+        .Var(name) => {
+            if env.vars.get_view(name) is .Some(v) {
+                clone_value(v)
+            } else {
+                fail RuntimeError {
+                    line: line
+                    message: "undefined variable '$name' (hint: wrap string literals in quotes, e.g. \"$name\")"
+                }
+            }
+        }
+    }
+}
+
+pub fn eval_stmt(mut env: Env, stmt: Stmt) -> Option<str> fails { RuntimeError } {
+    match (stmt) {
+        .Bob { args, line } => {
+            let parts: Vec<str> = []
+            for arg in args {
+                let val = eval_expr(env, arg, line)?
+                parts.push(val.display())
+            }
+            .Some(std.text.join(parts, " "))
+        }
+        .Eli { name, typ, value, line } => {
+            let val = eval_expr(env, value, line)?
+            if typ is .Some(expected) {
+                let actual = val.type_tag()
+                if !(expected is .Any) && actual != expected {
+                    let exp_name = expected.name()
+                    let act_name = actual.name()
+                    fail RuntimeError {
+                        line: line
+                        message: "type mismatch for '$name': expected $exp_name, got $act_name"
+                    }
+                }
+            }
+            env.vars.insert(name.clone(), val)
+            .None
+        }
+    }
+}
+
+pub fn eval_program(mut env: Env, stmts: Vec<Stmt>) -> Vec<str> fails { RuntimeError } {
+    let out: Vec<str> = []
+    for stmt in stmts {
+        if eval_stmt(mut env, stmt)? is .Some(line) {
+            out.push(line)
+        }
+    }
+    out
+}
+
+pub fn run_source(src: str) -> Vec<str> fails { ParseError, RuntimeError } {
+    let stmts = parse_program(src)?
+    let env = Env.new()
+    let out = eval_program(mut env, stmts)?
+    out
+}

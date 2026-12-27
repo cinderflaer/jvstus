@@ -1,0 +1,10 @@
+# jvstus Beispielprogramm
+// Variablen definieren (typisiert und untypisiert)
+eli name: str, "Welt"
+eli count: int, 42
+eli aktiv: bool, true
+eli gruss, "Hallo"
+
+# Ausgabe mit bob
+bob gruss, name
+bob "Zahl:", count, "Aktiv:", aktiv

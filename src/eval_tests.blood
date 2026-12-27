@@ -1,0 +1,111 @@
+namespace jvstus
+
+test "eval_bob_string_literal" {
+    let out = run_source("bob \"hallo welt\"")?
+    assert out.len() == 1
+    assert out[0] == "hallo welt"
+}
+
+test "eval_bob_multiple_args_joined_by_space" {
+    let src = "eli name: str, \"Welt\"\nbob \"Hallo\", name, 42, true"
+    let out = run_source(src)?
+    assert out.len() == 1
+    assert out[0] == "Hallo Welt 42 true"
+}
+
+test "eval_eli_untyped_and_overwrite" {
+    let src = "eli x, \"first\"\nbob x\neli x, 7\nbob x"
+    let out = run_source(src)?
+    assert out.len() == 2
+    assert out[0] == "first"
+    assert out[1] == "7"
+}
+
+test "eval_eli_typed_any_accepts_all_types" {
+    let src = "eli a: any, \"hi\"\neli a: any, 99\neli a: any, false\nbob a"
+    let out = run_source(src)?
+    assert out.len() == 1
+    assert out[0] == "false"
+}
+
+test "eval_eli_typed_int_and_bool" {
+    let src = "eli n: int, -7\neli ok: bool, true\nbob n, ok"
+    let out = run_source(src)?
+    assert out.len() == 1
+    assert out[0] == "-7 true"
+}
+
+test "eval_eli_copy_from_variable" {
+    let src = "eli a: str, \"ping\"\neli b: str, a\nbob b"
+    let out = run_source(src)?
+    assert out.len() == 1
+    assert out[0] == "ping"
+}
+
+test "eval_eli_type_mismatch_fails" {
+    let got_line: u64 = 0
+    let got_msg = ""
+    let failed = false
+    let _: Vec<str> = run_source("eli x: int, \"nope\"") catch {
+        RuntimeError { line, message } => {
+            failed = true
+            got_line = line
+            got_msg = message
+            []
+        }
+        ParseError { .. } => {
+            assert false
+            []
+        }
+    }
+    assert failed
+    assert got_line == 1
+    assert got_msg.contains("type mismatch")
+}
+
+test "eval_undefined_variable_fails_with_hint" {
+    let got_line: u64 = 0
+    let got_msg = ""
+    let failed = false
+    let _: Vec<str> = run_source("bob foo") catch {
+        RuntimeError { line, message } => {
+            failed = true
+            got_line = line
+            got_msg = message
+            []
+        }
+        ParseError { .. } => {
+            assert false
+            []
+        }
+    }
+    assert failed
+    assert got_line == 1
+    assert got_msg.contains("undefined variable 'foo'")
+    assert got_msg.contains("hint:")
+}
+
+test "eval_value_display_and_type_tag" {
+    assert Value.Str("abc").display() == "abc"
+    assert Value.Int(-12).display() == "-12"
+    assert Value.Bool(true).display() == "true"
+    assert Value.Bool(false).display() == "false"
+    assert Value.Str("abc").type_tag() == .Str
+    assert Value.Int(0).type_tag() == .Int
+    assert Value.Bool(true).type_tag() == .Bool
+}
+
+test "eval_runtime_error_format" {
+    let e = RuntimeError { line: 3, message: "boom" }
+    assert e.format() == "line 3: runtime error: boom"
+    let e0 = RuntimeError { line: 0, message: "boom" }
+    assert e0.format() == "runtime error: boom"
+}
+
+test "eval_env_persists_across_eval_stmt_calls" {
+    let env = Env.new()
+    let r1 = eval_stmt(mut env, .Eli { name: "g", typ: .Some(.Str), value: .StrLit("yo"), line: 1 })?
+    assert r1 is .None
+    let r2 = eval_stmt(mut env, .Bob { args: [.Var("g"), .IntLit(1)], line: 2 })?
+    assert r2 == .Some("yo 1")
+}
