@@ -1,46 +1,40 @@
-# jvstus v0.5.0
+# jvstus v0.6.0
 
-> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.25 with a native Wayland + 2D software framebuffer UI library (`Peter`) and Scratch-style 1-based lists/layers.
+> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.25 with **automatic types** (no manual `: Type` annotations), 8 built-in standard libraries (`Import`), a native Wayland/Win32 UI library (`Peter`), and Scratch-style 1-based lists/layers.
 
-Website / Online IDE: https://jvstus.xenoo.dev/
+Website / Online IDE (with live collaborative SSE rooms!): https://jvstus.xenoo.dev/
 Docs (DE / EN): https://jvstus.xenoo.dev/docs
 Run API: POST https://jvstus.xenoo.dev/api/run (JSON: `{ "code": "...", "stdin": [], "events": [], "seed": 42 }`)
-Health API: GET https://jvstus.xenoo.dev/api/health -> `{"ok":true,"version":"0.5.0"}`
+Health API: GET https://jvstus.xenoo.dev/api/health -> `{"ok":true,"version":"0.6.0"}`
 Repository: https://github.com/cinderflaer/jvstus
 
-## Strict Syntax Rules (v0.5.0)
+## Strict Syntax Rules (v0.6.0)
 
 1. One statement per line (`\n` or `\r\n`). Blank lines and `#` / `//` full-line comments are ignored.
 2. Space separates the command from its arguments; comma separates multiple arguments.
-3. **Strict PascalCase**: lowercase keywords, types, booleans, builtins, and `Peter` subcommands are rejected as errors.
-4. Literals: `"double"` or `'single'` strings (`\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers, `True` / `False`, lists `[...]`.
-5. Comparison operators (in `Fall` and `Veganos`): `==`, `!=`, `<`, `<=`, `>`, `>=`.
+3. **Strict PascalCase**: lowercase keywords, booleans, builtins, library names, and `Peter` subcommands are rejected as errors.
+4. **Automatic Types**: Variables (`Eli`) and function parameters (`NeuerFall`) are 100% dynamically typed. Manual `: Int` / `: Str` / `: Bool` / `: List` / `: Any` annotations are a `ParseError`! Use `TypeOf(x)` to inspect runtime types (`"Str"`, `"Int"`, `"Bool"`, `"List"`).
+5. Literals: `"double"` or `'single'` strings (`\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers, `True` / `False`, lists `[...]`.
+6. Comparison operators (in `Fall` and `Veganos`): `==`, `!=`, `<`, `<=`, `>`, `>=`.
 
-## Keywords (12)
+## Keywords (13)
 
 - `Bob <expr>[, <expr>...]` — Print values joined by spaces with a trailing newline.
-- `Eli <name>[: <Type>], <expr>` — Define or update a variable.
+- `Eli <name>, <expr>` — Define or update a variable (type inferred automatically).
 - `Eli <list>[<i>]..., <expr>` — Write to a 1-based layer/column slot (auto-grows up to 100,000; empty slots return `""`).
 - `Mas <var>, <rhs>` / `Mas <dst>, <a>, <b>` — Add ints (negative subtracts), concatenate strings, or append/concat lists.
 - `Prod <var>, <rhs>` / `Prod <dst>, <a>, <b>` — Multiply 64-bit integers (overflow-checked).
 - `Fall <cond>` ... `Efraumas` — Conditional block (`Bool` expression or `<left>, <op>, <right>`).
 - `Veganos [<cond>]` ... `Efraumas` — Scratch loop: forever (`Veganos`), repeat-N (`Veganos 100`), or while. Exit with `Veg`.
 - `Efraumas` — Close the innermost `Fall`, `Veganos`, or `NeuerFall` block.
-- `NeuerFall <name>[, <param>[: <Type>]...]` ... `Efraumas` — Define a function (call as `name(a, b)` or `name a, b`).
+- `NeuerFall <name>[, <param>...]` ... `Efraumas` — Define a function (call as `name(a, b)` or `name a, b`).
 - `Veg [<expr>]` — Return from function or exit script (`0..=255` sets exit code).
 - `Tom <name>[, <prompt>]` — Read one line from stdin into a variable.
 - `Bait Rage[, <msg>...]` — Crash immediately with `RuntimeError` (`exit_code: 1`).
-- `Peter <Subcommand>[, <expr>...]` — Build and control native Wayland / Web Preview windows & widgets.
+- `Peter <Subcommand>[, <expr>...]` — Build and control native Wayland / Win32 / Web Preview windows & widgets.
+- `Import <Library>` / `Import "file.jvstus"` — Import a built-in standard library (or a local `.jvstus` file; file imports are disabled in `--web-json`).
 
-## Type Tags (5)
-
-`Str`, `Int`, `Bool`, `List`, `Any`
-
-## Booleans (2)
-
-`True`, `False`
-
-## Builtin Reporter Functions (9)
+## Core Builtin Reporter Functions (10)
 
 - `Len(x)` — List length or UTF-8 character count of a string.
 - `Has(list, v)` — `True` if `v` is in `list`.
@@ -49,45 +43,38 @@ Repository: https://github.com/cinderflaer/jvstus
 - `Remove(list, i)` — Return copy with item at 1-based index `i` removed.
 - `Pick(a, b)` — Random integer in `[a, b]`.
 - `Int(x)` / `Str(x)` — Type conversions.
+- `TypeOf(x)` — Returns `"Str"`, `"Int"`, `"Bool"`, or `"List"`.
 - `PeterVal(id)` — Current value of a `Peter` UI widget by string `id`.
+
+## Built-in Standard Libraries (8 — via `Import <Name>`)
+
+1. **`Math`**: `MathAbs(x)`, `MathMin(a, b)`, `MathMax(a, b)`, `MathClamp(x, lo, hi)`, `MathPow(base, exp)`, `MathSqrt(x)`, `MathDiv(a, b)`, `MathMod(a, b)`, `MathSign(x)`.
+2. **`Text`**: `TextUpper(s)`, `TextLower(s)`, `TextTrim(s)`, `TextSplit(s, sep)`, `TextJoin(list, sep)`, `TextReplace(s, old, new)`, `TextContains(s, sub)`, `TextStartsWith(s, p)`, `TextEndsWith(s, suf)`, `TextReverse(s)`, `TextRepeat(s, n)`.
+3. **`Lists`**: `ListsReverse(xs)`, `ListsSlice(xs, start, end)`, `ListsRange(start, end)`, `ListsSum(xs)`, `ListsMin(xs)`, `ListsMax(xs)`, `ListsSort(xs)`, `ListsUnique(xs)`, `ListsCount(xs, val)`, `ListsFlat(xs)`.
+4. **`Random`**: `RandomInt(a, b)`, `RandomBool()`, `RandomChoice(xs)`, `RandomShuffle(xs)`, `RandomSeed(n)`.
+5. **`Time`**: `TimeUnix()`, `TimeMillis()`, `TimeFormat(unix_secs)`.
+6. **`Color`**: `ColorRgb(r, g, b)`, `ColorMix(hex1, hex2, pct)`, `ColorInvert(hex)`, `ColorRandom()`.
+7. **`Hash`**: `HashFnv(s)`, `HashHex(s)`, `HashRot13(s)`, `HashBase64Encode(s)`, `HashBase64Decode(s)`.
+8. **`Json`**: `JsonEncode(val)`, `JsonDecode(s)`.
 
 ## `Peter` Native UI Subcommands (18)
 
-- `Peter Window, title, width, height[, "Dark"|"Light"]`
-- `Peter Title, id, text`
-- `Peter Text, id, expr`
-- `Peter Button, id, label, "handler_fn"`
-- `Peter Input, id, label, initial, "handler_fn"`
-- `Peter Toggle, id, label, checked_bool, "handler_fn"`
-- `Peter Slider, id, label, val, min, max, "handler_fn"`
-- `Peter Progress, id, val, max`
-- `Peter Badge, id, text[, "Neutral"|"Accent"|"Ok"|"Warn"|"Danger"]`
-- `Peter List, id, list_expr`
-- `Peter Stage, id, width, height`
-- `Peter DrawRect, stage_id, x, y, w, h, "#RRGGBB"`
-- `Peter DrawCircle, stage_id, cx, cy, r, "#RRGGBB"`
-- `Peter DrawLine, stage_id, x1, y1, x2, y2, "#RRGGBB"`
-- `Peter ClearStage, stage_id`
-- `Peter Set, id, value_expr`
-- `Peter Show` (0 extra args)
-- `Peter Close` (0 extra args)
+`Window`, `Title`, `Text`, `Button`, `Input`, `Toggle`, `Slider`, `Progress`, `Badge`, `List`, `Stage`, `DrawRect`, `DrawCircle`, `DrawLine`, `ClearStage`, `Set`, `Show`, `Close`.
 
-## Example 1: Scratch Layers & Builtins
+## Example 1: Automatic Types + Stdlib Showcase
 
 ```jvstus
 #!/usr/bin/env jvstus
-Eli regal: List, []
-Eli regal[23], "Hallo Ebene 23"
-Bob "Layer 23:", regal[23], "Len:", Len(regal)
+Import Math
+Import Text
+Import Lists
+Import Color
+Import Hash
 
-Eli welt: List, []
-Eli welt[23][4], "Diamant"
-Bob "23x4:", welt[23][4]
-
-Eli bag: List, ["Bread", "Apple"]
-Mas bag, "Compass"
-Bob "Has Apple:", Has(bag, "Apple"), "Find Compass:", Find(bag, "Compass")
-Bob "Dice:", Pick(1, 6)
+Eli nums, ListsRange(1, 5)
+Bob "Type:", TypeOf(nums), "| Sum:", ListsSum(nums), "| 2^8:", MathPow(2, 8)
+Bob "Upper:", TextUpper("jvstus v0.6"), "| Hash:", HashHex("peter")
+Bob "Mix:", ColorMix("#D97757", "#181715", 50)
 Veg 0
 ```
 
@@ -116,6 +103,6 @@ Peter Show
 - `./jvstus -e 'Bob "hi"'` — Run inline snippet
 - `./jvstus -` — Read program from stdin
 - `./jvstus --repl` — Interactive REPL
-- `./jvstus --web-json` — JSON sandbox mode (200,000 step limit, headless `Peter`)
-- `./jvstus -v` — Print version (`jvstus 0.5.0`)
+- `./jvstus --web-json` — JSON sandbox mode (200,000 step limit, headless `Peter`, file imports disabled)
+- `./jvstus -v` — Print version (`jvstus 0.6.0`)
 - `./jvstus -h` — Print help

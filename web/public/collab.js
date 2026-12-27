@@ -74,8 +74,10 @@
     let rev = 0;
     let peers = [];
     let es = null;
-    let updateTimer = null;
-    let cursorTimer = null;
+    let updateInFlight = false;
+    let pendingUpdate = null;
+    let cursorInFlight = false;
+    let pendingCursor = null;
     let status = "offline"; // offline | connecting | connected | error
 
     function setStatus(next, errMsg) {
@@ -96,8 +98,8 @@
     }
 
     function leave() {
-      clearTimeout(updateTimer);
-      clearTimeout(cursorTimer);
+      pendingUpdate = null;
+      pendingCursor = null;
       if (es) {
         es.close();
         es = null;
@@ -188,51 +190,71 @@
       return true;
     }
 
+    async function flushUpdate() {
+      if (!roomId || updateInFlight || !pendingUpdate) return;
+      const payload = pendingUpdate;
+      pendingUpdate = null;
+      updateInFlight = true;
+      try {
+        const res = await fetch(`/api/room/${encodeURIComponent(roomId)}/update`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            client: clientId,
+            name,
+            baseRev: rev,
+            code: payload.code,
+            stdin: payload.stdin,
+            line: payload.line,
+            col: payload.col,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (typeof data.rev === "number" && data.rev > rev) rev = data.rev;
+        }
+      } catch {
+        // Ignore transient network hiccup; next edit retries
+      } finally {
+        updateInFlight = false;
+        if (pendingUpdate && roomId) flushUpdate();
+      }
+    }
+
     function pushUpdate(payload) {
       if (!roomId) return;
-      clearTimeout(updateTimer);
-      updateTimer = setTimeout(async () => {
-        if (!roomId) return;
-        try {
-          const res = await fetch(`/api/room/${encodeURIComponent(roomId)}/update`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              client: clientId,
-              name,
-              baseRev: rev,
-              code: payload.code,
-              stdin: payload.stdin,
-              line: payload.line,
-              col: payload.col,
-            }),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (typeof data.rev === "number" && data.rev > rev) rev = data.rev;
-          }
-        } catch {}
-      }, 80);
+      pendingUpdate = payload;
+      flushUpdate();
+    }
+
+    async function flushCursor() {
+      if (!roomId || cursorInFlight || !pendingCursor) return;
+      const pos = pendingCursor;
+      pendingCursor = null;
+      cursorInFlight = true;
+      try {
+        await fetch(`/api/room/${encodeURIComponent(roomId)}/cursor`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            client: clientId,
+            name,
+            line: pos.line,
+            col: pos.col,
+          }),
+        });
+      } catch {
+        // Ignore transient network hiccup
+      } finally {
+        cursorInFlight = false;
+        if (pendingCursor && roomId) flushCursor();
+      }
     }
 
     function sendCursor(pos) {
       if (!roomId) return;
-      clearTimeout(cursorTimer);
-      cursorTimer = setTimeout(async () => {
-        if (!roomId) return;
-        try {
-          await fetch(`/api/room/${encodeURIComponent(roomId)}/cursor`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              client: clientId,
-              name,
-              line: pos.line,
-              col: pos.col,
-            }),
-          });
-        } catch {}
-      }, 120);
+      pendingCursor = pos;
+      flushCursor();
     }
 
     async function runInRoom(payload) {

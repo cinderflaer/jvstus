@@ -20,7 +20,7 @@ const EXEC_MAX_BUFFER = 512 * 1024;
 
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_RUN = 60;
-const RATE_MAX_SYNC = 300;
+const RATE_MAX_SYNC = 2400;
 const runRateBuckets = new Map();
 const syncRateBuckets = new Map();
 
@@ -403,7 +403,10 @@ function serveStatic(reqPath, res) {
         sendJson(res, 500, { ok: false, error: "Failed to read asset" });
         return;
       }
-      res.writeHead(200, {
+      req.socket?.setNoDelay(true);
+    res.socket?.setNoDelay(true);
+
+    res.writeHead(200, {
         ...SECURITY_HEADERS,
         "Content-Type": contentType,
         "Content-Length": data.length,
@@ -455,6 +458,9 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
     const color = existing
       ? existing.color
       : PEER_COLORS[room.nextColorIdx++ % PEER_COLORS.length];
+
+    req.socket?.setNoDelay(true);
+    res.socket?.setNoDelay(true);
 
     res.writeHead(200, {
       ...SECURITY_HEADERS,
@@ -696,7 +702,7 @@ const server = http.createServer(async (req, res) => {
   const urlPath = parsedUrl.pathname;
 
   if (req.method === "GET" && urlPath === "/api/health") {
-    sendJson(res, 200, { ok: true, version: "0.5.0" });
+    sendJson(res, 200, { ok: true, version: "0.6.0" });
     return;
   }
 

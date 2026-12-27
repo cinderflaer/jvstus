@@ -3,9 +3,9 @@
 
   const PRESETS = {
     ui_stage: `#!/usr/bin/env jvstus
-# Interactive Scratch + Native Peter UI Demo (jvstus v0.5)
+# Interactive Scratch + Native Peter UI Demo (jvstus v0.6)
 
-NeuerFall draw_scene, n: Int
+NeuerFall draw_scene, n
   Peter ClearStage, "canvas"
   Peter DrawRect, "canvas", 20, 20, 220, 110, "#2C2B28"
   Prod offset, n, 18
@@ -14,12 +14,12 @@ NeuerFall draw_scene, n: Int
   Peter DrawLine, "canvas", 20, 130, 240, 130, "#6CA97F"
 Efraumas
 
-NeuerFall update_count, next: Int
+NeuerFall update_count, next
   Fall next, >, 10
-    Eli next: Int, 10
+    Eli next, 10
   Efraumas
   Fall next, <, 0
-    Eli next: Int, 0
+    Eli next, 0
   Efraumas
   Mas lbl, "Count: ", Str(next)
   Peter Set, "lbl_count", lbl
@@ -29,7 +29,7 @@ NeuerFall update_count, next: Int
 Efraumas
 
 NeuerFall on_plus
-  Eli cur: Int, PeterVal("sld_count")
+  Eli cur, PeterVal("sld_count")
   Mas next, cur, 1
   update_count next
 Efraumas
@@ -38,15 +38,15 @@ NeuerFall on_reset
   update_count 0
 Efraumas
 
-NeuerFall on_name, val: Str
-  Eli regal: List, []
+NeuerFall on_name, val
+  Eli regal, []
   Eli regal[23], val
   Mas lbl, "Hero (Layer 23): ", val
   Peter Set, "lbl_hero", lbl
   Peter Set, "layers", regal
 Efraumas
 
-NeuerFall on_dark, state: Bool
+NeuerFall on_dark, state
   Fall state
     Peter Set, "mode_badge", "DARK"
   Efraumas
@@ -55,7 +55,7 @@ NeuerFall on_dark, state: Bool
   Efraumas
 Efraumas
 
-NeuerFall on_slider, v: Int
+NeuerFall on_slider, v
   update_count v
 Efraumas
 
@@ -63,10 +63,10 @@ NeuerFall on_rage
   Bait Rage, "you clicked the rage button"
 Efraumas
 
-Eli init_layers: List, []
+Eli init_layers, []
 Eli init_layers[23], "Diamond"
 
-Peter Window, "jvstus v0.5 Peter Demo", 640, 560, "Dark"
+Peter Window, "jvstus v0.6 Peter Demo", 640, 560, "Dark"
 Peter Title, "hdr", "jvstus Peter UI + Stage"
 Peter Badge, "mode_badge", "DARK", "Ok"
 Peter Text, "lbl_count", "Count: 0"
@@ -83,27 +83,50 @@ Peter Stage, "canvas", 280, 150
 draw_scene 0
 Peter Show`,
 
+    stdlib: `#!/usr/bin/env jvstus
+# Built-in Standard Libraries Showcase (jvstus v0.6)
+Import Math
+Import Text
+Import Lists
+Import Color
+Import Hash
+Import Random
+Import Time
+Import Json
+
+Eli nums, ListsRange(1, 6)
+Bob "Nums:", nums, "| Type:", TypeOf(nums)
+Bob "Sum:", ListsSum(nums), "| 2^8:", MathPow(2, 8), "| sqrt(81):", MathSqrt(81)
+Bob "Text:", TextUpper("jvstus v0.6"), "| rev:", TextReverse("Peter")
+Bob "Color mix:", ColorMix("#D97757", "#181715", 45), "| inv:", ColorInvert("#D97757")
+Bob "Hash:", HashHex("jvstus"), "| b64:", HashBase64Encode("Peter")
+Bob "Time:", TimeFormat(TimeUnix())
+Bob "JSON:", JsonEncode(nums)
+RandomSeed 42
+Bob "Random choice:", RandomChoice(nums)
+Veg 0`,
+
     layers: `#!/usr/bin/env jvstus
 # Lists & 1-based Scratch layers/columns
-Eli regal: List, []
+Eli regal, []
 Eli regal[23], "Hallo Ebene 23"
 Bob "Ebene 23:", regal[23]
 Bob "Leere Ebene 1:", regal[1]
 Bob "Laenge:", Len(regal)
 
-Eli welt: List, []
+Eli welt, []
 Eli welt[23][4], "Diamant"
 Bob "Ebene 23, Spalte 4:", welt[23][4]
 
-Eli rucksack: List, ["Brot", "Apfel"]
+Eli rucksack, ["Brot", "Apfel"]
 Mas rucksack, "Kompass"
 Bob "Rucksack:", rucksack
 Bob "Hat Apfel:", Has(rucksack, "Apfel")
 Bob "Position Kompass:", Find(rucksack, "Kompass")
 
-Eli sortiert: List, Insert(rucksack, 1, "Karte")
+Eli sortiert, Insert(rucksack, 1, "Karte")
 Bob "Nach Insert:", sortiert
-Eli ohne_brot: List, Remove(sortiert, 2)
+Eli ohne_brot, Remove(sortiert, 2)
 Bob "Nach Remove:", ohne_brot
 
 Bob "Wuerfel (1..6):", Pick(1, 6)
@@ -112,14 +135,14 @@ Veg 0`,
 
     countdown: `#!/usr/bin/env jvstus
 # Countdown, math, functions & Scratch loops
-NeuerFall greet, who: Str
+NeuerFall greet, who
   Bob "Servus,", who
 Efraumas
 
 greet "jvstus"
 
-Eli n: Int, 5
-Eli total: Int, 0
+Eli n, 5
+Eli total, 0
 Veganos n, >, 0
   Bob "Countdown:", n
   Mas total, n
@@ -131,7 +154,7 @@ Fall doubled, >=, 30
   Bob "Summe:", total, "Doppelt:", doubled
 Efraumas
 
-Eli sum100: Int, 0
+Eli sum100, 0
 Veganos 100
   Mas sum100, 1
 Efraumas
@@ -767,30 +790,73 @@ Bob "Unreachable"`,
   let lastPeers = [];
   let myPeerId = null;
 
+  let editorMetrics = null;
+
+  function measureEditorMetrics() {
+    if (editorMetrics) return editorMetrics;
+    const probe = document.createElement("span");
+    probe.className = "cursor-measure";
+    probe.textContent = "MMMMMMMMMM";
+    document.body.appendChild(probe);
+    const charW = probe.getBoundingClientRect().width / 10;
+    probe.textContent = "M\nM";
+    const lineH = probe.getBoundingClientRect().height / 2;
+    probe.remove();
+
+    const cs = window.getComputedStyle(editor);
+    editorMetrics = {
+      charW: charW > 0 ? charW : 7.52,
+      lineH: lineH > 0 ? lineH : 19.375,
+      padTop: Number.parseFloat(cs.paddingTop) || 12,
+      padLeft: Number.parseFloat(cs.paddingLeft) || 14,
+    };
+    return editorMetrics;
+  }
+
   function renderPeerMarkers(peers, clientId) {
     if (!peerCursorsEl) return;
     peerCursorsEl.replaceChildren();
-    if (!Array.isArray(peers)) return;
-    const lineHeight = 19.375;
+    if (!Array.isArray(peers) || peers.length === 0) return;
+
+    const { charW, lineH, padTop, padLeft } = measureEditorMetrics();
+    const viewW = editor.clientWidth;
+    const viewH = editor.clientHeight;
 
     for (const p of peers) {
       if (p.id === clientId) continue;
-      const lineIdx = Math.max(0, (Number(p.line) || 1) - 1);
-      const top = lineIdx * lineHeight + 12 - editor.scrollTop;
-      if (top < -lineHeight || top > editor.clientHeight) continue;
+      const lineNum = Math.max(1, Number(p.line) || 1);
+      const colNum = Math.max(1, Number(p.col) || 1);
+      const top = padTop + (lineNum - 1) * lineH - editor.scrollTop;
+      const left = padLeft + (colNum - 1) * charW - editor.scrollLeft;
 
-      const marker = document.createElement("div");
-      marker.className = "peer-line-marker";
-      marker.style.top = `${top}px`;
-      marker.style.borderLeftColor = p.color || "#D97757";
-      marker.style.background = `${p.color || "#D97757"}18`;
+      if (top < -lineH * 2 || top > viewH + lineH) continue;
 
-      const tag = document.createElement("span");
-      tag.className = "peer-line-tag";
-      tag.style.background = p.color || "#D97757";
-      tag.textContent = p.name || "Peer";
-      marker.appendChild(tag);
-      peerCursorsEl.appendChild(marker);
+      const color = p.color || "#D97757";
+
+      const lineHighlight = document.createElement("div");
+      lineHighlight.className = "peer-line-marker";
+      lineHighlight.style.top = `${top}px`;
+      lineHighlight.style.height = `${lineH}px`;
+      lineHighlight.style.background = `${color}14`;
+      peerCursorsEl.appendChild(lineHighlight);
+
+      if (left >= -4 && left <= viewW + 4) {
+        const caret = document.createElement("div");
+        caret.className = "peer-caret";
+        caret.style.top = `${top}px`;
+        caret.style.left = `${left}px`;
+        caret.style.height = `${lineH}px`;
+        caret.style.background = color;
+
+        const tag = document.createElement("span");
+        tag.className = "peer-caret-tag";
+        tag.style.background = color;
+        tag.style.top = top < 16 ? `${lineH}px` : "-14px";
+        tag.textContent = p.name || "Peer";
+        caret.appendChild(tag);
+
+        peerCursorsEl.appendChild(caret);
+      }
     }
   }
 
@@ -1174,6 +1240,7 @@ Bob "Unreachable"`,
     notifyCollabEdit();
   });
   editor.addEventListener("click", notifyCollabCursor);
+  editor.addEventListener("mouseup", notifyCollabCursor);
   editor.addEventListener("keyup", notifyCollabCursor);
   editor.addEventListener("blur", () => {
     setTimeout(hideAutocomplete, 120);

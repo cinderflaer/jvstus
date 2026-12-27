@@ -14,8 +14,21 @@
     "Efraumas",
     "Bait",
     "Peter",
+    "Import",
   ];
   const KEYWORD_SET = new Set(KEYWORDS);
+
+  const STDLIBS = [
+    "Math",
+    "Text",
+    "Lists",
+    "Random",
+    "Time",
+    "Color",
+    "Hash",
+    "Json",
+  ];
+  const STDLIB_SET = new Set(STDLIBS);
 
   const UI_ACTIONS = [
     "Window",
@@ -39,28 +52,27 @@
   ];
   const UI_ACTION_SET = new Set(UI_ACTIONS);
 
-  const TYPES = ["Str", "Int", "Bool", "List", "Any"];
-  const TYPE_SET = new Set(TYPES);
-
   const BOOLS = ["True", "False"];
   const BOOL_SET = new Set(BOOLS);
 
   const BUILTINS = [
-    "Len",
-    "Has",
-    "Find",
-    "Insert",
-    "Remove",
-    "Pick",
-    "Int",
-    "Str",
-    "PeterVal",
+    "Len", "Has", "Find", "Insert", "Remove", "Pick", "Int", "Str", "PeterVal", "TypeOf",
+    "MathAbs", "MathMin", "MathMax", "MathClamp", "MathPow", "MathSqrt", "MathDiv", "MathMod", "MathSign",
+    "TextUpper", "TextLower", "TextTrim", "TextSplit", "TextJoin", "TextReplace",
+    "TextContains", "TextStartsWith", "TextEndsWith", "TextReverse", "TextRepeat",
+    "ListsReverse", "ListsSlice", "ListsRange", "ListsSum", "ListsMin", "ListsMax",
+    "ListsSort", "ListsUnique", "ListsCount", "ListsFlat",
+    "RandomInt", "RandomBool", "RandomChoice", "RandomShuffle", "RandomSeed",
+    "TimeUnix", "TimeMillis", "TimeFormat",
+    "ColorRgb", "ColorMix", "ColorInvert", "ColorRandom",
+    "HashFnv", "HashHex", "HashRot13", "HashBase64Encode", "HashBase64Decode",
+    "JsonEncode", "JsonDecode",
   ];
   const BUILTIN_SET = new Set(BUILTINS);
 
   const BLOCK_OPENERS = new Set(["Fall", "Veganos", "NeuerFall"]);
 
-  const SNAKE_UI_MAP = {
+  const SNAKE_MAP = {
     draw_rect: "DrawRect",
     draw_circle: "DrawCircle",
     draw_line: "DrawLine",
@@ -68,6 +80,8 @@
     ui_val: "PeterVal",
     uival: "PeterVal",
     peter_val: "PeterVal",
+    type_of: "TypeOf",
+    typeof: "TypeOf",
     ui: "Peter",
   };
 
@@ -100,7 +114,6 @@
     return isIdentStart(ch) || (ch >= "0" && ch <= "9");
   }
 
-  // Optimal string alignment (Damerau-Levenshtein) distance
   function editDistance(a, b) {
     const m = a.length;
     const n = b.length;
@@ -127,16 +140,14 @@
     return d[m][n];
   }
 
-  // Exact case-insensitive / snake_case match OR unique closest typo within maxDist
   function findPascalMatch(word, candidates, forcedMax) {
     const lower = word.toLowerCase();
     const compact = lower.replace(/_/g, "");
 
-    if (SNAKE_UI_MAP[lower] && candidates.includes(SNAKE_UI_MAP[lower])) {
-      return SNAKE_UI_MAP[lower] === word ? null : SNAKE_UI_MAP[lower];
+    if (SNAKE_MAP[lower] && candidates.includes(SNAKE_MAP[lower])) {
+      return SNAKE_MAP[lower] === word ? null : SNAKE_MAP[lower];
     }
 
-    // Exact case-insensitive match (e.g. bob -> Bob, neuerfall -> NeuerFall, str -> Str)
     for (const c of candidates) {
       if (c === word) return null;
       if (c.toLowerCase() === lower || c.toLowerCase() === compact) return c;
@@ -230,17 +241,14 @@
       return { kind: "command", prefix: content };
     }
     const uiM = /^(?:Peter|peter|Ui|ui)\s+([A-Za-z_]*)$/.exec(content);
-    if (uiM) {
-      return { kind: "ui", prefix: uiM[1] };
-    }
+    if (uiM) return { kind: "ui", prefix: uiM[1] };
+
+    const impM = /^(?:Import|import)\s+([A-Za-z_]*)$/.exec(content);
+    if (impM) return { kind: "import", prefix: impM[1] };
+
     const baitM = /^(?:Bait|bait)\s+([A-Za-z_]*)$/.exec(content);
-    if (baitM) {
-      return { kind: "bait", prefix: baitM[1] };
-    }
-    const typeM = /:\s*([A-Za-z_]*)$/.exec(content);
-    if (typeM) {
-      return { kind: "type", prefix: typeM[1] };
-    }
+    if (baitM) return { kind: "bait", prefix: baitM[1] };
+
     const wordMatch = /([A-Za-z_][A-Za-z0-9_]*)$/.exec(content);
     return { kind: "expr", prefix: wordMatch ? wordMatch[1] : "" };
   }
@@ -270,16 +278,20 @@
     } else if (ctx.kind === "ui") {
       if (UI_ACTION_SET.has(word)) return null;
       replacement = findPascalMatch(word, UI_ACTIONS);
+    } else if (ctx.kind === "import") {
+      if (STDLIB_SET.has(word)) return null;
+      replacement = findPascalMatch(word, STDLIBS, 2);
     } else if (ctx.kind === "bait") {
       if (word === "Rage") return null;
       replacement = findPascalMatch(word, ["Rage"], 2);
-    } else if (ctx.kind === "type") {
-      if (TYPE_SET.has(word)) return null;
-      replacement = findPascalMatch(word, TYPES, 1);
     } else if (ctx.kind === "expr") {
       if (word.toLowerCase() === "true" && word !== "True") replacement = "True";
       else if (word.toLowerCase() === "false" && word !== "False") replacement = "False";
-      else if (line[wordEnd] === "(" || SNAKE_UI_MAP[word.toLowerCase()] === "PeterVal") {
+      else if (
+        line[wordEnd] === "(" ||
+        SNAKE_MAP[word.toLowerCase()] === "PeterVal" ||
+        SNAKE_MAP[word.toLowerCase()] === "TypeOf"
+      ) {
         if (!BUILTIN_SET.has(word) && !symbols.funcs.has(word)) {
           replacement = findPascalMatch(word, BUILTINS, 1);
         }
@@ -327,6 +339,35 @@
           blockStack.push({ cmd, lineNum });
         } else if (cmd === "Efraumas") {
           if (blockStack.length > 0) blockStack.pop();
+        } else if (cmd === "Import" || cmd === "import") {
+          if (cmd === "import") {
+            diagnostics.push({
+              kind: "case",
+              line: lineNum,
+              start: cmdStart,
+              end: cmdEnd,
+              from: "import",
+              to: "Import",
+              label: `L${lineNum}: import → Import`,
+            });
+          }
+          const libM = /^(?:Import|import)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
+          if (libM && !STDLIB_SET.has(libM[1])) {
+            const sub = libM[1];
+            const suggestion = findPascalMatch(sub, STDLIBS, 2);
+            if (suggestion) {
+              const sStart = offset + lead + libM[0].lastIndexOf(sub);
+              diagnostics.push({
+                kind: "typo",
+                line: lineNum,
+                start: sStart,
+                end: sStart + sub.length,
+                from: sub,
+                to: suggestion,
+                label: `L${lineNum}: Import ${sub} → ${suggestion}`,
+              });
+            }
+          }
         } else if (cmd === "Peter" || cmd === "peter" || cmd === "Ui" || cmd === "ui") {
           if (cmd !== "Peter") {
             diagnostics.push({
@@ -403,37 +444,22 @@
         }
       }
 
-      // Check `:Type` casing & typos (outside strings)
-      let quote = null;
-      for (let i = lead; i < line.length; i++) {
-        const ch = line[i];
-        if (quote) {
-          if (ch === "\\" && i + 1 < line.length) i++;
-          else if (ch === quote) quote = null;
-          continue;
-        }
-        if (ch === '"' || ch === "'") {
-          quote = ch;
-          continue;
-        }
-        if (ch === ":") {
-          const tm = /^\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(line.slice(i + 1));
-          if (tm && !TYPE_SET.has(tm[1])) {
-            const typ = tm[1];
-            const suggestion = findPascalMatch(typ, TYPES, 1);
-            if (suggestion) {
-              const tStart = offset + i + 1 + tm[0].lastIndexOf(typ);
-              diagnostics.push({
-                kind: "typo",
-                line: lineNum,
-                start: tStart,
-                end: tStart + typ.length,
-                from: typ,
-                to: suggestion,
-                label: `L${lineNum}: :${typ} → :${suggestion}`,
-              });
-            }
-          }
+      // Detect removed manual `: Type` annotations on Eli / NeuerFall (offer 1-click strip!)
+      if (/^(?:Eli|eli|NeuerFall|neuerfall)\s/.test(trimmed)) {
+        const annotRe = /:\s*(?:Str|Int|Bool|List|Any|str|int|bool|list|any)\b/g;
+        let am;
+        while ((am = annotRe.exec(line)) !== null) {
+          diagnostics.push({
+            kind: "strip_type",
+            line: lineNum,
+            start: offset + am.index,
+            end: offset + am.index + am[0].length,
+            from: am[0],
+            to: "",
+            label: isDe
+              ? `L${lineNum}: ${am[0]} entfernen (Typen automatisch)`
+              : `L${lineNum}: remove ${am[0]} (auto types)`,
+          });
         }
       }
 
@@ -483,11 +509,11 @@
                   label: `L${lineNum}: ${word}() → ${bMatch}()`,
                 });
               }
-            } else if (!/^(?:Eli|eli|Tom|tom|NeuerFall|neuerfall)\s/.test(trimmed)) {
+            } else if (!/^(?:Eli|eli|Tom|tom|NeuerFall|neuerfall|Import|import)\s/.test(trimmed)) {
               const isKnown =
                 KEYWORD_SET.has(word) ||
                 UI_ACTION_SET.has(word) ||
-                TYPE_SET.has(word) ||
+                STDLIB_SET.has(word) ||
                 BOOL_SET.has(word) ||
                 BUILTIN_SET.has(word) ||
                 symbols.vars.has(word) ||
@@ -562,6 +588,12 @@
           items.push({ label: fn, insert: fn, detail: "fn" });
         }
       }
+    } else if (ctx.kind === "import") {
+      for (const lib of STDLIBS) {
+        if (lib.toLowerCase().startsWith(lowerPrefix) && lib !== prefix) {
+          items.push({ label: lib, insert: lib, detail: "stdlib" });
+        }
+      }
     } else if (ctx.kind === "ui") {
       for (const act of UI_ACTIONS) {
         if (
@@ -579,12 +611,6 @@
     } else if (ctx.kind === "bait") {
       if ("rage".startsWith(lowerPrefix) && prefix !== "Rage") {
         items.push({ label: "Rage", insert: 'Rage, "why?"', detail: "crash" });
-      }
-    } else if (ctx.kind === "type") {
-      for (const t of TYPES) {
-        if (t.toLowerCase().startsWith(lowerPrefix) && t !== prefix) {
-          items.push({ label: t, insert: t, detail: "type" });
-        }
       }
     } else if (ctx.kind === "expr" && prefix.length >= 2) {
       for (const b of BUILTINS) {

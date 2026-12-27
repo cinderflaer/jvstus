@@ -2,9 +2,18 @@
   "use strict";
 
   const BLOCK_KW = new Set(["Fall", "Veganos", "NeuerFall", "Efraumas", "Veg"]);
-  const CMD_KW = new Set(["Bob", "Eli", "Mas", "Prod", "Tom", "Peter"]);
+  const CMD_KW = new Set(["Bob", "Eli", "Mas", "Prod", "Tom", "Peter", "Import"]);
   const RAGE_KW = new Set(["Bait", "Rage"]);
-  const TYPE_KW = new Set(["Str", "Int", "Bool", "List", "Any"]);
+  const STDLIBS = new Set([
+    "Math",
+    "Text",
+    "Lists",
+    "Random",
+    "Time",
+    "Color",
+    "Hash",
+    "Json",
+  ]);
   const BUILTINS = new Set([
     "Len",
     "Has",
@@ -15,6 +24,17 @@
     "Int",
     "Str",
     "PeterVal",
+    "TypeOf",
+    "MathAbs", "MathMin", "MathMax", "MathClamp", "MathPow", "MathSqrt", "MathDiv", "MathMod", "MathSign",
+    "TextUpper", "TextLower", "TextTrim", "TextSplit", "TextJoin", "TextReplace",
+    "TextContains", "TextStartsWith", "TextEndsWith", "TextReverse", "TextRepeat",
+    "ListsReverse", "ListsSlice", "ListsRange", "ListsSum", "ListsMin", "ListsMax",
+    "ListsSort", "ListsUnique", "ListsCount", "ListsFlat",
+    "RandomInt", "RandomBool", "RandomChoice", "RandomShuffle", "RandomSeed",
+    "TimeUnix", "TimeMillis", "TimeFormat",
+    "ColorRgb", "ColorMix", "ColorInvert", "ColorRandom",
+    "HashFnv", "HashHex", "HashRot13", "HashBase64Encode", "HashBase64Decode",
+    "JsonEncode", "JsonDecode",
   ]);
   const UI_ACTIONS = new Set([
     "Window",
@@ -76,7 +96,7 @@
     let isFirstToken = true;
     let expectUiAction = false;
     let expectRage = false;
-    let expectType = false;
+    let expectLib = false;
 
     while (i < len) {
       const ch = line[i];
@@ -108,7 +128,7 @@
         isFirstToken = false;
         expectUiAction = false;
         expectRage = false;
-        expectType = false;
+        expectLib = false;
         continue;
       }
 
@@ -120,7 +140,7 @@
         isFirstToken = false;
         expectUiAction = false;
         expectRage = false;
-        expectType = false;
+        expectLib = false;
         continue;
       }
 
@@ -131,7 +151,7 @@
         pushSpan(frag, "hl-punct", line.slice(i, i + 2));
         i += 2;
         isFirstToken = false;
-        expectType = false;
+        expectLib = false;
         continue;
       }
 
@@ -141,7 +161,7 @@
         isFirstToken = false;
         expectUiAction = false;
         expectRage = false;
-        expectType = ch === ":";
+        expectLib = false;
         continue;
       }
 
@@ -152,7 +172,7 @@
         const nextChar = line[j];
 
         let cls = "";
-        if (expectType && TYPE_KW.has(word)) {
+        if (expectLib && STDLIBS.has(word)) {
           cls = "hl-type";
         } else if (expectUiAction && UI_ACTIONS.has(word)) {
           cls = "hl-ui-sub";
@@ -167,6 +187,7 @@
           } else if (CMD_KW.has(word)) {
             cls = "hl-kw-cmd";
             if (word === "Peter") expectUiAction = true;
+            else if (word === "Import") expectLib = true;
           } else if (nextChar === "(" || BUILTINS.has(word)) {
             cls = "hl-builtin";
           }
@@ -183,7 +204,7 @@
         if (isFirstToken) isFirstToken = false;
         if (word !== "Peter") expectUiAction = false;
         if (word !== "Bait") expectRage = false;
-        expectType = false;
+        if (word !== "Import") expectLib = false;
         continue;
       }
 
@@ -192,7 +213,7 @@
       isFirstToken = false;
       expectUiAction = false;
       expectRage = false;
-      expectType = false;
+      expectLib = false;
     }
   }
 

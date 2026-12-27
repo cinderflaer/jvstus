@@ -3,10 +3,10 @@
 
   const DOCS_CONTENT = {
     en: {
-      eyebrow: "jvstus v0.5.0 Reference",
-      title: "Yes, it’s bullshit — and now it’s strict PascalCase.",
+      eyebrow: "jvstus v0.6.0 Reference",
+      title: "Automatic types, 8 stdlibs, strict PascalCase.",
       lead:
-        "jvstus is a minimal, line-based esoteric scripting language written in pure Blood 0.0.25. As of v0.5.0, every keyword, type tag, boolean, builtin, and Peter subcommand is strict PascalCase — and the editor’s Auto-Fix will cheerfully slap your lowercase habits back into shape.",
+        "jvstus is a minimal, line-based esoteric scripting language written in pure Blood 0.0.25. As of v0.6.0, types are 100% automatic (no more : Int / : Str clutter!), 8 built-in standard libraries load with Import, and Peter builds native Wayland/Win32 windows.",
       tocTitle: "On this page",
       tryBtn: "Try in Playground",
       openPlayground: "Open Playground",
@@ -22,8 +22,8 @@
             "Every statement lives on its own line. Blank lines and comments starting with # or // are ignored:",
           bullets: [
             "Space separates the command from its arguments (e.g. Bob \"hello\").",
-            "Comma separates multiple arguments (e.g. Eli x: Int, 42 or Mas x, 1).",
-            "Strict PascalCase: Bob, Eli, Mas, Prod, Fall, Veganos, NeuerFall, Veg, Tom, Efraumas, Bait Rage, Peter <Action>, True/False, and :Str/:Int/:Bool/:List/:Any.",
+            "Comma separates multiple arguments (e.g. Eli x, 42 or Mas x, 1).",
+            "Strict PascalCase & Automatic Types: Bob, Eli, Mas, Prod, Fall, Veganos, NeuerFall, Veg, Tom, Efraumas, Bait Rage, Peter <Action>, Import <Lib>, True/False. Never write : Int or : Str — inspect types at runtime with TypeOf(x)!",
           ],
           note:
             "Strings use \"double\" or 'single' quotes (supporting \\n, \\t, \\r, \\\", \\', \\\\). Integers are signed 64-bit. Booleans are True / False. Lists use [...].",
@@ -33,12 +33,12 @@
           nav: "Quickstart",
           title: "Quickstart in 10 seconds",
           intro:
-            "Define a typed variable, do some math, check a condition, and yell into stdout with Bob.",
+            "No type annotations needed — just assign variables, do some math, check TypeOf, and yell into stdout with Bob.",
           code: `#!/usr/bin/env jvstus
-Eli name: Str, "World"
-Eli score: Int, 20
+Eli name, "World"
+Eli score, 20
 Mas score, 22
-Bob "Hello", name, "— score is", score
+Bob "Hello", name, "— score is", score, "(" , TypeOf(score), ")"
 Fall score, ==, 42
   Bob "Nice."
 Efraumas
@@ -47,24 +47,54 @@ Veg 0`,
         {
           id: "keywords",
           nav: "Keywords",
-          title: "All Keywords (v0.5)",
+          title: "All 13 Keywords (v0.6)",
           intro: "Every command in the language, strict PascalCase:",
           table: [
             ["Bob", "Bob <expr>[, <expr>...]", "Prints values separated by spaces with a trailing newline."],
-            ["Eli", "Eli <name>[: <Type>], <expr>", "Defines or updates a variable. Types: Str, Int, Bool, List, Any."],
+            ["Eli", "Eli <name>, <expr>", "Defines or updates a variable (type inferred automatically)."],
             ["Eli [i]", "Eli <list>[<i>]..., <expr>", "Writes to a 1-based layer/column slot (auto-grows up to 100,000)."],
             ["Mas", "Mas <var>, <rhs> | Mas <dst>, <a>, <b>", "Adds ints (negative subtracts), joins strings, or appends/concats lists."],
             ["Prod", "Prod <var>, <rhs> | Prod <dst>, <a>, <b>", "Multiplies 64-bit integers (overflow-checked)."],
             ["Fall", "Fall <cond> ... Efraumas", "Conditional block. Takes a Bool or <left>, <op>, <right>."],
             ["Veganos", "Veganos [<cond>] ... Efraumas", "Scratch-style loop: forever, repeat-N, or while. Exit with Veg."],
             ["Efraumas", "Efraumas", "Closes the innermost Fall, Veganos, or NeuerFall block."],
-            ["NeuerFall", "NeuerFall <name>[, <p>[: <T>]...] ... Efraumas", "Defines a function. Call as name(a, b) or name a, b."],
+            ["NeuerFall", "NeuerFall <name>[, <p>...] ... Efraumas", "Defines a function. Call as name(a, b) or name a, b."],
             ["Veg", "Veg [<expr>]", "Returns from a function or exits the script (0..=255 sets exit code)."],
             ["Tom", "Tom <name>[, <prompt>]", "Reads one line from stdin into a variable."],
             ["Bait Rage", "Bait Rage[, <msg>...]", "Crashes immediately with a RuntimeError (exit code 1)."],
-            ["Peter", "Peter <Action>[, <expr>...]", "Builds and controls native Wayland / Web Preview windows & widgets."],
+            ["Peter", "Peter <Action>[, <expr>...]", "Builds and controls native Wayland / Win32 / Web Preview windows & widgets."],
+            ["Import", "Import <Lib> | Import \"file.jvstus\"", "Imports one of the 8 built-in stdlibs (or a local file outside the web sandbox)."],
           ],
           note: "Comparison operators inside Fall and Veganos: ==, !=, <, <=, >, >=.",
+        },
+        {
+          id: "stdlib",
+          nav: "Standard Libraries",
+          title: "8 Built-in Standard Libraries (Import)",
+          intro:
+            "Use Import <Lib> to unlock pure-Blood standard libraries. Calling a library function without importing it prints a helpful hint telling you which Import to add.",
+          table: [
+            ["Math", "Import Math", "MathAbs, MathMin, MathMax, MathClamp, MathPow, MathSqrt, MathDiv, MathMod, MathSign"],
+            ["Text", "Import Text", "TextUpper, TextLower, TextTrim, TextSplit, TextJoin, TextReplace, TextContains, TextStartsWith, TextEndsWith, TextReverse, TextRepeat"],
+            ["Lists", "Import Lists", "ListsReverse, ListsSlice, ListsRange, ListsSum, ListsMin, ListsMax, ListsSort, ListsUnique, ListsCount, ListsFlat"],
+            ["Random", "Import Random", "RandomInt, RandomBool, RandomChoice, RandomShuffle, RandomSeed"],
+            ["Time", "Import Time", "TimeUnix, TimeMillis, TimeFormat"],
+            ["Color", "Import Color", "ColorRgb, ColorMix, ColorInvert, ColorRandom"],
+            ["Hash", "Import Hash", "HashFnv, HashHex, HashRot13, HashBase64Encode, HashBase64Decode"],
+            ["Json", "Import Json", "JsonEncode, JsonDecode"],
+          ],
+          code: `Import Math
+Import Text
+Import Lists
+Import Color
+Import Hash
+
+Eli nums, ListsRange(1, 5)
+Bob "Sum:", ListsSum(nums), "| 2^8:", MathPow(2, 8), "| sqrt(81):", MathSqrt(81)
+Bob "Text:", TextUpper("jvstus v0.6"), "| rev:", TextReverse("Peter")
+Bob "Color:", ColorMix("#D97757", "#181715", 45), "| inv:", ColorInvert("#D97757")
+Bob "Hash:", HashHex("jvstus"), "| rot13:", HashRot13("hello")
+Veg 0`,
         },
         {
           id: "loops",
@@ -72,13 +102,13 @@ Veg 0`,
           title: "Scratch-style Veganos loops",
           intro:
             "Veganos covers all three classic Scratch loop blocks: repeat N times, while a condition is true, or loop forever until you break out with Veg.",
-          code: `Eli sum: Int, 0
+          code: `Eli sum, 0
 Veganos 10
   Mas sum, 1
 Efraumas
 Bob "repeat 10:", sum
 
-Eli tries: Int, 0
+Eli tries, 0
 Veganos
   Mas tries, 1
   Fall tries, ==, 3
@@ -93,21 +123,21 @@ Efraumas`,
           title: "1-based Scratch lists, layers & builtins",
           intro:
             "Just like Scratch, indexing starts at 1 — never 0. Writing to slot 23 auto-grows the list, empty slots read back as \"\", and nested indexing (welt[23][4]) auto-promotes slots into 2D tables.",
-          code: `Eli regal: List, []
+          code: `Eli regal, []
 Eli regal[23], "Hallo Ebene 23"
 Bob "Layer 23:", regal[23], "| empty [1]:", regal[1], "| len:", Len(regal)
 
-Eli welt: List, []
+Eli welt, []
 Eli welt[23][4], "Diamant"
 Bob "23x4:", welt[23][4]
 
-Eli bag: List, ["Bread", "Apple"]
+Eli bag, ["Bread", "Apple"]
 Mas bag, "Compass"
 Bob "has Apple:", Has(bag, "Apple"), "| find Compass:", Find(bag, "Compass")
-Eli with_map: List, Insert(bag, 1, "Map")
+Eli with_map, Insert(bag, 1, "Map")
 Bob "after Insert:", with_map
 Bob "after Remove:", Remove(with_map, 2)
-Bob "dice 1..6:", Pick(1, 6)`,
+Bob "dice 1..6:", Pick(1, 6), "| type:", TypeOf(bag)`,
           bullets: [
             "Len(x) — length of a list or UTF-8 character count of a string",
             "Has(list, v) — True if v exists in list",
@@ -116,15 +146,16 @@ Bob "dice 1..6:", Pick(1, 6)`,
             "Remove(list, i) — returns a copy with item at 1-based index i removed",
             "Pick(a, b) — random integer between a and b (inclusive)",
             "Int(x) / Str(x) — type conversions",
-            "PeterVal(id) — reads current value of a UI widget (Input, Slider, Toggle, Text, etc.)",
+            "TypeOf(x) — returns \"Str\", \"Int\", \"Bool\", or \"List\"",
+            "PeterVal(id) — reads current value of a Peter UI widget",
           ],
         },
         {
           id: "native-ui",
-          nav: "Native UI & Stage",
+          nav: "Peter UI & Stage",
           title: "Native Peter widgets & Stage canvas",
           intro:
-            "jvstus ships a pure-Blood Wayland + 2D software framebuffer library (zero .c files!). Locally it opens a real native Linux window; online it renders live in the preview pane and replays Button, Input, Toggle, and Slider events through --web-json.",
+            "jvstus ships a pure-Blood Wayland (Linux) + Win32 GDI (Windows) 2D software framebuffer library (zero .c files!). Locally it opens a real native window; online it renders live in the preview pane and shares state across collaborative rooms.",
           bullets: [
             "Peter Window, title, w, h[, \"Dark\"|\"Light\"] — configure window size and theme",
             "Peter Title, id, text  |  Peter Text, id, expr  |  Peter Badge, id, text[, tone]",
@@ -151,29 +182,29 @@ Peter Show`,
         },
         {
           id: "cli",
-          nav: "CLI & Wayland",
-          title: "CLI, Shebang & local Wayland usage",
+          nav: "CLI & Rooms",
+          title: "CLI, Shebang & Live Collab Rooms",
           intro:
-            "Want to run scripts directly on your Linux box or pop open a real Wayland window? Compile the pure-Blood jvstus binary and run it straight from your terminal:",
-          code: `./jvstus examples/hello.jvstus        # Run a script file
-./examples/ui_demo.jvstus            # Native Wayland window (via shebang)
+            "Run scripts directly on Linux (Wayland) or Windows (Win32 GDI), or share a live room right here in the browser via Create Room / Copy Link:",
+          code: `./jvstus examples/stdlib.jvstus       # Run stdlib showcase
+./examples/ui_demo.jvstus            # Native Wayland/Win32 window
 ./jvstus -e 'Bob "hello world"'      # Inline one-liner
 ./jvstus -                           # Read program from stdin
 ./jvstus --repl                      # Interactive REPL
-./jvstus --web-json                  # JSON sandbox mode used by this site
-./jvstus -v                          # Print version (jvstus 0.5.0)`,
+./jvstus --web-json                  # JSON sandbox mode (file imports disabled)
+./jvstus -v                          # Print version (jvstus 0.6.0)`,
           note:
-            "On the web interpreter, execution is capped at 200,000 steps and a 2-second timeout so infinite Veganos loops can’t stall the server. Try breaking it with Bait Rage.",
+            "On the web interpreter, execution is capped at 200,000 steps and a 2-second timeout. Local file imports (Import \"foo.jvstus\") are disabled online for safety.",
           rawCode: true,
         },
       ],
     },
 
     de: {
-      eyebrow: "jvstus v0.5.0 Referenz",
-      title: "Ja, es ist kompletter Blödsinn — und jetzt strikt in PascalCase.",
+      eyebrow: "jvstus v0.6.0 Referenz",
+      title: "Automatische Typen, 8 Stdlibs, striktes PascalCase.",
       lead:
-        "jvstus ist eine minimale, zeilenbasierte esoterische Skriptsprache in reinem Blood 0.0.25. Ab v0.5.0 sind alle Keywords, Typen, Booleans, Builtins und Peter-Subcommands strikt in PascalCase — und Auto-Fix biegt deine Kleinschreibung live wieder gerade.",
+        "jvstus ist eine minimale, zeilenbasierte esoterische Skriptsprache in reinem Blood 0.0.25. Ab v0.6.0 sind alle Typen 100% automatisch (kein : Int / : Str mehr!), 8 eingebaute Standardbibliotheken lädst du per Import, und Peter baut echte native Wayland/Win32-Fenster.",
       tocTitle: "Auf dieser Seite",
       tryBtn: "In Playground testen",
       openPlayground: "Zum Playground",
@@ -189,8 +220,8 @@ Peter Show`,
             "Jede Anweisung steht in ihrer eigenen Zeile. Leerzeilen und Kommentare mit # oder // werden ignoriert:",
           bullets: [
             "Leerzeichen trennt den Befehl von seinen Argumenten (z. B. Bob \"hallo\").",
-            "Komma trennt mehrere Argumente voneinander (z. B. Eli x: Int, 42 oder Mas x, 1).",
-            "Striktes PascalCase: Bob, Eli, Mas, Prod, Fall, Veganos, NeuerFall, Veg, Tom, Efraumas, Bait Rage, Peter <Action>, True/False und :Str/:Int/:Bool/:List/:Any.",
+            "Komma trennt mehrere Argumente voneinander (z. B. Eli x, 42 oder Mas x, 1).",
+            "Striktes PascalCase & automatische Typen: Bob, Eli, Mas, Prod, Fall, Veganos, NeuerFall, Veg, Tom, Efraumas, Bait Rage, Peter <Action>, Import <Lib>, True/False. Kein : Int oder : Str nötig — Typ abfragen geht mit TypeOf(x)!",
           ],
           note:
             "Strings nutzen \"doppelte\" oder 'einfache' Anführungszeichen (mit \\n, \\t, \\r, \\\", \\', \\\\). Ganzzahlen sind 64-Bit signed. Booleans sind True / False. Listen nutzen [...].",
@@ -200,12 +231,12 @@ Peter Show`,
           nav: "Schnellstart",
           title: "Schnellstart in 10 Sekunden",
           intro:
-            "Variable mit Typ anlegen, kurz rechnen, abfragen und mit Bob in die Konsole brüllen.",
+            "Keine Typannotationen mehr — einfach Variablen setzen, rechnen, TypeOf checken und mit Bob ausgeben.",
           code: `#!/usr/bin/env jvstus
-Eli name: Str, "Welt"
-Eli score: Int, 20
+Eli name, "Welt"
+Eli score, 20
 Mas score, 22
-Bob "Hallo", name, "— Score ist", score
+Bob "Hallo", name, "— Score ist", score, "(", TypeOf(score), ")"
 Fall score, ==, 42
   Bob "Läuft."
 Efraumas
@@ -214,24 +245,54 @@ Veg 0`,
         {
           id: "keywords",
           nav: "Keywords",
-          title: "Alle Keywords (v0.5)",
+          title: "Alle 13 Keywords (v0.6)",
           intro: "Jeder Befehl der Sprache — strikt in PascalCase:",
           table: [
             ["Bob", "Bob <expr>[, <expr>...]", "Gibt Werte mit Leerzeichen getrennt inkl. Zeilenumbruch aus."],
-            ["Eli", "Eli <name>[: <Type>], <expr>", "Erstellt oder ändert eine Variable. Typen: Str, Int, Bool, List, Any."],
+            ["Eli", "Eli <name>, <expr>", "Erstellt oder ändert eine Variable (Typ wird automatisch erkannt)."],
             ["Eli [i]", "Eli <list>[<i>]..., <expr>", "Schreibt in eine 1-basierte Ebene/Spalte (wächst automatisch bis 100.000)."],
             ["Mas", "Mas <var>, <rhs> | Mas <dst>, <a>, <b>", "Addiert Ints (negativ subtrahiert), klebt Strings oder hängt Listen an."],
             ["Prod", "Prod <var>, <rhs> | Prod <dst>, <a>, <b>", "Multipliziert 64-Bit-Integers (mit Overflow-Check)."],
             ["Fall", "Fall <cond> ... Efraumas", "Bedingung. Nimmt einen Bool oder <links>, <op>, <rechts>."],
             ["Veganos", "Veganos [<cond>] ... Efraumas", "Scratch-Schleife: für immer, N-mal oder solange wahr. Beenden mit Veg."],
             ["Efraumas", "Efraumas", "Schließt den innersten Fall-, Veganos- oder NeuerFall-Block."],
-            ["NeuerFall", "NeuerFall <name>[, <p>[: <T>]...] ... Efraumas", "Definiert eine Funktion. Aufruf als name(a, b) oder name a, b."],
+            ["NeuerFall", "NeuerFall <name>[, <p>...] ... Efraumas", "Definiert eine Funktion. Aufruf als name(a, b) oder name a, b."],
             ["Veg", "Veg [<expr>]", "Gibt einen Wert zurück oder beendet das Skript (0..=255 = Exit-Code)."],
             ["Tom", "Tom <name>[, <prompt>]", "Liest eine Zeile aus stdin in eine Variable ein."],
             ["Bait Rage", "Bait Rage[, <msg>...]", "Stürzt sofort mit einem RuntimeError ab (Exit-Code 1)."],
-            ["Peter", "Peter <Action>[, <expr>...]", "Baut und steuert native Wayland- / Web-Preview-Fenster & Widgets."],
+            ["Peter", "Peter <Action>[, <expr>...]", "Baut und steuert native Wayland- / Win32- / Web-Preview-Fenster & Widgets."],
+            ["Import", "Import <Lib> | Import \"datei.jvstus\"", "Lädt eine der 8 Standardbibliotheken (oder lokal eine .jvstus-Datei)."],
           ],
           note: "Vergleichsoperatoren in Fall und Veganos: ==, !=, <, <=, >, >=.",
+        },
+        {
+          id: "stdlib",
+          nav: "Standardbibliotheken",
+          title: "8 eingebaute Standardbibliotheken (Import)",
+          intro:
+            "Per Import <Lib> schaltest du reine Blood-Standardbibliotheken frei. Ohne Import bekommst du eine klare Fehlermeldung, welches Import fehlt.",
+          table: [
+            ["Math", "Import Math", "MathAbs, MathMin, MathMax, MathClamp, MathPow, MathSqrt, MathDiv, MathMod, MathSign"],
+            ["Text", "Import Text", "TextUpper, TextLower, TextTrim, TextSplit, TextJoin, TextReplace, TextContains, TextStartsWith, TextEndsWith, TextReverse, TextRepeat"],
+            ["Lists", "Import Lists", "ListsReverse, ListsSlice, ListsRange, ListsSum, ListsMin, ListsMax, ListsSort, ListsUnique, ListsCount, ListsFlat"],
+            ["Random", "Import Random", "RandomInt, RandomBool, RandomChoice, RandomShuffle, RandomSeed"],
+            ["Time", "Import Time", "TimeUnix, TimeMillis, TimeFormat"],
+            ["Color", "Import Color", "ColorRgb, ColorMix, ColorInvert, ColorRandom"],
+            ["Hash", "Import Hash", "HashFnv, HashHex, HashRot13, HashBase64Encode, HashBase64Decode"],
+            ["Json", "Import Json", "JsonEncode, JsonDecode"],
+          ],
+          code: `Import Math
+Import Text
+Import Lists
+Import Color
+Import Hash
+
+Eli nums, ListsRange(1, 5)
+Bob "Summe:", ListsSum(nums), "| 2^8:", MathPow(2, 8), "| sqrt(81):", MathSqrt(81)
+Bob "Text:", TextUpper("jvstus v0.6"), "| rev:", TextReverse("Peter")
+Bob "Farbe:", ColorMix("#D97757", "#181715", 45), "| inv:", ColorInvert("#D97757")
+Bob "Hash:", HashHex("jvstus"), "| rot13:", HashRot13("hallo")
+Veg 0`,
         },
         {
           id: "loops",
@@ -239,13 +300,13 @@ Veg 0`,
           title: "Scratch-artige Veganos-Schleifen",
           intro:
             "Veganos deckt alle drei klassischen Scratch-Blöcke ab: N-mal wiederholen, solange Bedingung wahr ist, oder Endlosschleife bis zum Ausstieg mit Veg.",
-          code: `Eli summe: Int, 0
+          code: `Eli summe, 0
 Veganos 10
   Mas summe, 1
 Efraumas
 Bob "10x wiederholt:", summe
 
-Eli versuche: Int, 0
+Eli versuche, 0
 Veganos
   Mas versuche, 1
   Fall versuche, ==, 3
@@ -260,21 +321,21 @@ Efraumas`,
           title: "1-basierte Scratch-Listen, Ebenen & Builtins",
           intro:
             "Genau wie bei Scratch beginnt das Zählen bei 1 — niemals bei 0. Ein Schreibzugriff auf Slot 23 vergrößert die Liste automatisch, leere Slots liefern \"\" zurück und verschachtelte Zugriffe (welt[23][4]) bauen direkt 2D-Tabellen.",
-          code: `Eli regal: List, []
+          code: `Eli regal, []
 Eli regal[23], "Hallo Ebene 23"
 Bob "Ebene 23:", regal[23], "| leer [1]:", regal[1], "| len:", Len(regal)
 
-Eli welt: List, []
+Eli welt, []
 Eli welt[23][4], "Diamant"
 Bob "23x4:", welt[23][4]
 
-Eli rucksack: List, ["Brot", "Apfel"]
+Eli rucksack, ["Brot", "Apfel"]
 Mas rucksack, "Kompass"
 Bob "hat Apfel:", Has(rucksack, "Apfel"), "| Position Kompass:", Find(rucksack, "Kompass")
-Eli mit_karte: List, Insert(rucksack, 1, "Karte")
+Eli mit_karte, Insert(rucksack, 1, "Karte")
 Bob "nach Insert:", mit_karte
 Bob "nach Remove:", Remove(mit_karte, 2)
-Bob "Würfel 1..6:", Pick(1, 6)`,
+Bob "Würfel 1..6:", Pick(1, 6), "| Typ:", TypeOf(rucksack)`,
           bullets: [
             "Len(x) — Länge einer Liste oder UTF-8-Zeichenanzahl eines Strings",
             "Has(list, v) — True, wenn v in der Liste vorkommt",
@@ -283,15 +344,16 @@ Bob "Würfel 1..6:", Pick(1, 6)`,
             "Remove(list, i) — gibt eine Kopie ohne Element i zurück",
             "Pick(a, b) — Zufallszahl zwischen a und b (inklusive)",
             "Int(x) / Str(x) — Typumwandlung",
-            "PeterVal(id) — liest den aktuellen Wert eines UI-Widgets (Input, Slider, Toggle, Text ...)",
+            "TypeOf(x) — liefert \"Str\", \"Int\", \"Bool\" oder \"List\"",
+            "PeterVal(id) — liest den aktuellen Wert eines Peter-UI-Widgets",
           ],
         },
         {
           id: "native-ui",
-          nav: "Native UI & Stage",
+          nav: "Peter UI & Stage",
           title: "Native Peter-Widgets & Stage-Zeichenfläche",
           intro:
-            "jvstus bringt eine reine Blood Wayland- und 2D-Software-Framebuffer-Library mit (null .c-Dateien!). Lokal öffnet sich ein echtes natives Linux-Fenster; online rendert alles live in der Preview und spielt Klicks, Eingaben, Toggles und Slider über --web-json ab.",
+            "jvstus bringt eine reine Blood Wayland- (Linux) und Win32-GDI- (Windows) Software-Framebuffer-Library mit (null .c-Dateien!). Lokal öffnet sich ein echtes natives Fenster; online rendert alles live in der Preview und teilt sich den Zustand in Räumen.",
           bullets: [
             "Peter Window, title, w, h[, \"Dark\"|\"Light\"] — Fenstergröße und Theme setzen",
             "Peter Title, id, text  |  Peter Text, id, expr  |  Peter Badge, id, text[, tone]",
@@ -318,19 +380,19 @@ Peter Show`,
         },
         {
           id: "cli",
-          nav: "CLI & Wayland",
-          title: "CLI, Shebang & lokales Wayland",
+          nav: "CLI & Räume",
+          title: "CLI, Shebang & Live-Räume",
           intro:
-            "Du willst Skripte direkt auf deinem Linux-Rechner ausführen oder ein echtes Wayland-Fenster öffnen? Bau das reine Blood-Binary und starte es direkt im Terminal:",
-          code: `./jvstus examples/hello.jvstus        # Skriptdatei ausführen
-./examples/ui_demo.jvstus            # Natives Wayland-Fenster (via Shebang)
+            "Starte Skripte direkt unter Linux (Wayland) oder Windows (Win32 GDI) — oder teile live einen Raum im Browser über Raum erstellen / Link kopieren:",
+          code: `./jvstus examples/stdlib.jvstus       # Stdlib-Showcase ausführen
+./examples/ui_demo.jvstus            # Natives Wayland/Win32-Fenster
 ./jvstus -e 'Bob "hallo welt"'       # Inline-Einzeiler
 ./jvstus -                           # Programm von stdin lesen
 ./jvstus --repl                      # Interaktive REPL
-./jvstus --web-json                  # JSON-Sandbox-Modus für diese Website
-./jvstus -v                          # Version anzeigen (jvstus 0.5.0)`,
+./jvstus --web-json                  # JSON-Sandbox (Datei-Imports deaktiviert)
+./jvstus -v                          # Version anzeigen (jvstus 0.6.0)`,
           note:
-            "Im Web-Interpreter ist jede Ausführung auf 200.000 Schritte und 2 Sekunden Timeout begrenzt, damit endlose Veganos-Schleifen den Server nicht einfrieren. Probier ruhig mal Bait Rage aus.",
+            "Im Web-Interpreter ist jede Ausführung auf 200.000 Schritte und 2 Sekunden Timeout begrenzt. Lokale Datei-Imports (Import \"foo.jvstus\") sind online aus Sicherheitsgründen deaktiviert.",
           rawCode: true,
         },
       ],
