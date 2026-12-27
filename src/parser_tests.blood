@@ -66,6 +66,7 @@ test "parse_errors" {
         "bob \"a\", ",
         "bob \"unterminated",
         "bob \"bad\\q\"",
+        "bob \"\\ä\"",
         "bob \"hi\" extra",
         "eli x",
         "eli x, 1, 2",

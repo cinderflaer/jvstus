@@ -193,7 +193,8 @@ priv fn unescape_string(raw: str, quote: u8, line_no: u64, col: u64) -> str fail
             } else if (quote == '\'' && esc == '\'') {
                 out.push_byte('\'')
             } else {
-                let esc_str = copy_slice(raw, i, i + 2)
+                let decoded = std.text.decode_char(raw, i + 1)
+                let esc_str = copy_slice(raw, i, i + 1 + decoded.len)
                 fail ParseError {
                     line: line_no,
                     col: col + i,
