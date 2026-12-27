@@ -21,8 +21,20 @@ NeuerFall Resolve, Token, Vars
     Eli Out, TextReplace(T, "\"", "")
     Veg Out
   Efraumas
+  Fall T, ==, "True"
+    Veg True
+  Efraumas
+  Fall T, ==, "False"
+    Veg False
+  Efraumas
   Fall Has(Vars, T), ==, True
     Veg Vars[T]
+  Efraumas
+  Fall TextStartsWith(T, "TypeOf("), ==, True
+    Eli Inner, TextReplace(T, "TypeOf(", "")
+    Eli Inner, TextReplace(Inner, ")", "")
+    Eli R, Resolve(Inner, Vars)
+    Veg TypeOf(R)
   Efraumas
   Veg Int(T)
 Efraumas
@@ -33,7 +45,15 @@ Veganos I, <=, Len(Lines)
   Mas I, 1
   Fall TextStartsWith(Raw, "Bob "), ==, True
     Eli Arg, TextReplace(Raw, "Bob ", "")
-    Bob Resolve(Arg, Vars)
+    Eli Parts, TextSplit(Arg, ",")
+    Eli Out, []
+    Eli J, 1
+    Veganos J, <=, Len(Parts)
+      Eli Val, Resolve(Parts[J], Vars)
+      Eli Out[J], Val
+      Mas J, 1
+    Efraumas
+    Bob TextJoin(Out, " ")
   Efraumas
   Fall TextStartsWith(Raw, "Eli "), ==, True
     Eli Body, TextReplace(Raw, "Eli ", "")
