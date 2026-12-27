@@ -12,6 +12,8 @@ pub fn is_stdlib_name(name: str) -> bool {
         || name == "Color"
         || name == "Hash"
         || name == "Json"
+        || name == "Fs"
+        || name == "Sys"
 }
 
 pub fn stdlib_owner(name: str) -> Option<str> {
@@ -49,6 +51,13 @@ pub fn stdlib_owner(name: str) -> Option<str> {
     if (name == "JsonEncode" || name == "JsonDecode") {
         return .Some("Json")
     }
+    if (name == "FsRead" || name == "FsWrite" || name == "FsAppend" || name == "FsExists"
+        || name == "FsList" || name == "FsDelete" || name == "FsMkdir") {
+        return .Some("Fs")
+    }
+    if (name == "SysArgs" || name == "SysOs" || name == "SysVersion" || name == "SysCwd") {
+        return .Some("Sys")
+    }
     .None
 }
 
@@ -65,6 +74,7 @@ priv fn stdlib_int(v: Value, name: str, line: u64) -> i64 fails { RuntimeError }
         .Str(_) => fail RuntimeError { line: line, message: "$name() expected Int, got Str" }
         .Bool(_) => fail RuntimeError { line: line, message: "$name() expected Int, got Bool" }
         .List(_) => fail RuntimeError { line: line, message: "$name() expected Int, got List" }
+        .Map(_) => fail RuntimeError { line: line, message: "$name() expected Int, got Map" }
     }
 }
 
@@ -74,6 +84,7 @@ priv fn stdlib_str(v: Value, name: str, line: u64) -> str fails { RuntimeError }
         .Int(_) => fail RuntimeError { line: line, message: "$name() expected Str, got Int" }
         .Bool(_) => fail RuntimeError { line: line, message: "$name() expected Str, got Bool" }
         .List(_) => fail RuntimeError { line: line, message: "$name() expected Str, got List" }
+        .Map(_) => fail RuntimeError { line: line, message: "$name() expected Str, got Map" }
     }
 }
 
@@ -89,6 +100,7 @@ priv fn stdlib_list(v: Value, name: str, line: u64) -> Vec<Value> fails { Runtim
         .Str(_) => fail RuntimeError { line: line, message: "$name() expected List, got Str" }
         .Int(_) => fail RuntimeError { line: line, message: "$name() expected List, got Int" }
         .Bool(_) => fail RuntimeError { line: line, message: "$name() expected List, got Bool" }
+        .Map(_) => fail RuntimeError { line: line, message: "$name() expected List, got Map" }
     }
 }
 
@@ -563,6 +575,7 @@ priv fn eval_lists(name: str, args: Vec<Value>, line: u64) -> Value fails { Runt
                 .Str(s) => out.push(.Str(s.clone()))
                 .Int(n) => out.push(.Int(n))
                 .Bool(b) => out.push(.Bool(b))
+                .Map(pairs) => out.push(clone_map_pairs(pairs))
             }
         }
         return .List(out)
@@ -925,6 +938,16 @@ priv fn value_to_json(v: Value) -> str {
             let inner = std.text.join(parts, ",")
             "[$inner]"
         }
+        .Map(pairs) => {
+            let parts: Vec<str> = []
+            for p in pairs {
+                let ek = std.json.encode(p.key)
+                let ev = value_to_json(p.val)
+                parts.push("$ek:$ev")
+            }
+            let inner = std.text.join(parts, ",")
+            "{$inner}"
+        }
     }
 }
 
@@ -965,7 +988,24 @@ priv fn cursor_to_value(c: std.json.Cursor, line: u64) -> Value fails { RuntimeE
             }
             .List(out)
         }
-        .Object => fail RuntimeError { line: line, message: "JsonDecode() JSON objects are not supported" }
+        .Object => {
+            let obj = c
+            let pairs: Vec<ValuePair> = []
+            loop {
+                let field_opt = obj.next_field() catch {
+                    std.json.Bad { .. } => fail RuntimeError { line: line, message: "JsonDecode() invalid JSON object" }
+                }
+                let .Some(fld) = field_opt else {
+                    break
+                }
+                let k = std.text.from_utf8_slice(fld.key_raw) catch {
+                    std.Malformed { .. } => fail RuntimeError { line: line, message: "JsonDecode() invalid UTF-8 object key" }
+                }
+                let v = cursor_to_value(fld.value, line)?
+                pairs.push(ValuePair { key: k, val: v })
+            }
+            .Map(pairs)
+        }
         .Null => fail RuntimeError { line: line, message: "JsonDecode() JSON null is not supported" }
     }
 }
@@ -985,6 +1025,185 @@ priv fn eval_json(name: str, args: Vec<Value>, line: u64) -> Value fails { Runti
     fail RuntimeError { line: line, message: "unknown Json function '$name'" }
 }
 
+priv fn eval_sys(env: Env, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    if (name == "SysArgs") {
+        stdlib_arity(name, args, 0, line)?
+        let out: Vec<Value> = []
+        for a in env.cli_args {
+            out.push(.Str(a.clone()))
+        }
+        return .List(out)
+    }
+    if (name == "SysOs") {
+        stdlib_arity(name, args, 0, line)?
+        if (env.use_vfs) {
+            return .Str("web")
+        }
+        let os_s = if (std.os.target() is .Linux) {
+            "linux"
+        } else if (std.os.target() is .Windows) {
+            "windows"
+        } else if (std.os.target() is .MacOs) {
+            "macos"
+        } else {
+            "unknown"
+        }
+        return .Str(os_s)
+    }
+    if (name == "SysVersion") {
+        stdlib_arity(name, args, 0, line)?
+        return .Str("0.7.0")
+    }
+    if (name == "SysCwd") {
+        stdlib_arity(name, args, 0, line)?
+        if (env.use_vfs) {
+            return .Str("/home/jvstus")
+        }
+        return .Str(env.script_dir.clone())
+    }
+    fail RuntimeError { line: line, message: "unknown Sys function '$name'" }
+}
+
+priv fn eval_fs_vfs(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
+    let cwd = if (env.use_vfs) { "/home/jvstus" } else { env.script_dir.clone() }
+    if (name == "FsRead") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        return .Str(env.vfs.read_file(p, cwd, line)?)
+    }
+    if (name == "FsWrite") {
+        stdlib_arity(name, args, 2, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let content = stdlib_str(args[1], name, line)?
+        env.vfs.write_file(p, content, cwd, line)?
+        return .Bool(true)
+    }
+    if (name == "FsAppend") {
+        stdlib_arity(name, args, 2, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let content = stdlib_str(args[1], name, line)?
+        env.vfs.append_file(p, content, cwd, line)?
+        return .Bool(true)
+    }
+    if (name == "FsExists") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        return .Bool(env.vfs.exists(p, cwd))
+    }
+    if (name == "FsList") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let items = env.vfs.list_dir(p, cwd, line)?
+        let out: Vec<Value> = []
+        for it in items {
+            out.push(.Str(it.clone()))
+        }
+        return .List(out)
+    }
+    if (name == "FsDelete") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        return .Bool(env.vfs.delete_file(p, cwd))
+    }
+    if (name == "FsMkdir") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        env.vfs.mkdir_all(p, cwd)
+        return .Bool(true)
+    }
+    fail RuntimeError { line: line, message: "unknown Fs function '$name'" }
+}
+
+pub fn eval_fs_io(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Value needs { std.sys.Fs } fails { RuntimeError } {
+    if (env.use_vfs) {
+        return eval_fs_vfs(mut env, name, args, line)?
+    }
+    if (name == "FsRead") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let s = std.sys.Fs.read_text(p) catch {
+            std.sys.IoError { .. } => fail RuntimeError { line: line, message: "FsRead(): failed to read '$p'" }
+            std.Malformed { .. } => fail RuntimeError { line: line, message: "FsRead(): invalid UTF-8 in '$p'" }
+        }
+        return .Str(s)
+    }
+    if (name == "FsWrite") {
+        stdlib_arity(name, args, 2, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let content = stdlib_str(args[1], name, line)?
+        std.sys.write_text(p, content) catch {
+            std.sys.IoError { .. } => fail RuntimeError { line: line, message: "FsWrite(): failed to write '$p'" }
+        }
+        return .Bool(true)
+    }
+    if (name == "FsAppend") {
+        stdlib_arity(name, args, 2, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let content = stdlib_str(args[1], name, line)?
+        let exists = std.sys.Fs.exists(p) catch {
+            std.sys.IoError { .. } => false
+        }
+        let cur = if (exists) {
+            std.sys.Fs.read_text(p) catch {
+                std.sys.IoError { .. } => fail RuntimeError { line: line, message: "FsAppend(): failed to read '$p'" }
+                std.Malformed { .. } => fail RuntimeError { line: line, message: "FsAppend(): invalid UTF-8 in '$p'" }
+            }
+        } else {
+            ""
+        }
+        let next = cur
+        next.push(content)
+        std.sys.write_text(p, next) catch {
+            std.sys.IoError { .. } => fail RuntimeError { line: line, message: "FsAppend(): failed to write '$p'" }
+        }
+        return .Bool(true)
+    }
+    if (name == "FsExists") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let ok = std.sys.Fs.exists(p) catch { std.sys.IoError { .. } => false }
+        return .Bool(ok)
+    }
+    if (name == "FsList") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let entries = std.sys.Fs.list(p) catch {
+            std.sys.IoError { .. } => fail RuntimeError { line: line, message: "FsList(): failed to list '$p'" }
+        }
+        let names: Vec<str> = []
+        for e in entries {
+            names.push(e.name.clone())
+        }
+        names.sort_by { a, b => compare_str_lex(a, b) }
+        let out: Vec<Value> = []
+        for n in names {
+            out.push(.Str(n.clone()))
+        }
+        return .List(out)
+    }
+    if (name == "FsDelete") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        let exists = std.sys.Fs.exists(p) catch { std.sys.IoError { .. } => false }
+        if (!exists) {
+            return .Bool(false)
+        }
+        std.sys.Fs.remove(p) catch {
+            std.sys.IoError { .. } => fail RuntimeError { line: line, message: "FsDelete(): failed to delete '$p'" }
+        }
+        return .Bool(true)
+    }
+    if (name == "FsMkdir") {
+        stdlib_arity(name, args, 1, line)?
+        let p = stdlib_str(args[0], name, line)?
+        std.sys.Fs.make_dir_all(p) catch {
+            std.sys.IoError { .. } => fail RuntimeError { line: line, message: "FsMkdir(): failed to create '$p'" }
+        }
+        return .Bool(true)
+    }
+    fail RuntimeError { line: line, message: "unknown Fs function '$name'" }
+}
+
 pub fn eval_stdlib(mut env: Env, lib: str, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
     if (lib == "Math") { return eval_math(name, args, line)? }
     if (lib == "Text") { return eval_text(name, args, line)? }
@@ -994,5 +1213,7 @@ pub fn eval_stdlib(mut env: Env, lib: str, name: str, args: Vec<Value>, line: u6
     if (lib == "Color") { return eval_color(mut env, name, args, line)? }
     if (lib == "Hash") { return eval_hash(name, args, line)? }
     if (lib == "Json") { return eval_json(name, args, line)? }
+    if (lib == "Sys") { return eval_sys(env, name, args, line)? }
+    if (lib == "Fs") { return eval_fs_vfs(mut env, name, args, line)? }
     fail RuntimeError { line: line, message: "unknown standard library '$lib'" }
 }

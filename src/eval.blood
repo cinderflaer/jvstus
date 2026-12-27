@@ -7,11 +7,18 @@ priv const DEFAULT_RNG_SEED: u64 = 0x9E3779B97F4A7C15
 pub const DEFAULT_WEB_MAX_STEPS: u64 = 200000
 
 @derive(Eq)
+pub struct ValuePair {
+    pub key: str
+    pub val: Value
+}
+
+@derive(Eq)
 pub enum Value {
     Str(str)
     Int(i64)
     Bool(bool)
     List(Vec<Value>)
+    Map(Vec<ValuePair>)
 }
 
 pub fn Value.display(v: Value) -> str {
@@ -27,6 +34,16 @@ pub fn Value.display(v: Value) -> str {
             let inner = std.text.join(parts, ", ")
             "[$inner]"
         }
+        .Map(pairs) => {
+            let parts: Vec<str> = []
+            for p in pairs {
+                let ek = std.json.encode(p.key)
+                let dv = p.val.display()
+                parts.push("$ek: $dv")
+            }
+            let inner = std.text.join(parts, ", ")
+            "{$inner}"
+        }
     }
 }
 
@@ -36,6 +53,7 @@ pub fn Value.type_name(v: Value) -> str {
         .Int(_) => "Int"
         .Bool(_) => "Bool"
         .List(_) => "List"
+        .Map(_) => "Map"
     }
 }
 
@@ -84,6 +102,9 @@ pub struct Env {
     pub imported_files: Set<str>
     pub allow_file_imports: bool
     pub now_unix_ns: i64
+    pub use_vfs: bool
+    pub vfs: Vfs
+    pub cli_args: Vec<str>
 }
 
 pub fn Env.new() -> Env {
@@ -106,6 +127,9 @@ pub fn Env.new() -> Env {
         imported_files: Set.new(),
         allow_file_imports: true,
         now_unix_ns: 0,
+        use_vfs: false,
+        vfs: Vfs.empty(),
+        cli_args: [],
     }
 }
 
@@ -130,6 +154,9 @@ pub fn Env.with_seed(seed: u64) -> Env {
         imported_files: Set.new(),
         allow_file_imports: true,
         now_unix_ns: 0,
+        use_vfs: false,
+        vfs: Vfs.empty(),
+        cli_args: [],
     }
 }
 
@@ -153,6 +180,9 @@ pub fn Env.with_inputs(lines: Vec<str>) -> Env {
         imported_files: Set.new(),
         allow_file_imports: true,
         now_unix_ns: 0,
+        use_vfs: false,
+        vfs: Vfs.empty(),
+        cli_args: [],
     }
 }
 
@@ -168,6 +198,14 @@ priv fn tick_step(mut env: Env, line: u64) fails { RuntimeError } {
     }
 }
 
+priv fn clone_map_pairs(pairs: Vec<ValuePair>) -> Value {
+    let out: Vec<ValuePair> = []
+    for p in pairs {
+        out.push(ValuePair { key: p.key.clone(), val: clone_value(p.val) })
+    }
+    .Map(out)
+}
+
 priv fn clone_value(v: Value) -> Value {
     match (v) {
         .Str(s) => .Str(s.clone())
@@ -180,7 +218,33 @@ priv fn clone_value(v: Value) -> Value {
             }
             .List(out)
         }
+        .Map(pairs) => {
+            let out: Vec<ValuePair> = []
+            for p in pairs {
+                out.push(ValuePair { key: p.key.clone(), val: clone_value(p.val) })
+            }
+            .Map(out)
+        }
     }
+}
+
+priv fn map_pair_upsert(mut pairs: Vec<ValuePair>, key: str, move val: Value) {
+    for i in 0..pairs.len() {
+        if (pairs[i].key == key) {
+            pairs[i] = ValuePair { key: key.clone(), val: move val }
+            return
+        }
+    }
+    pairs.push(ValuePair { key: key.clone(), val: move val })
+}
+
+priv fn map_pair_find(pairs: Vec<ValuePair>, key: str) -> Option<u64> {
+    for i in 0..pairs.len() {
+        if (pairs[i].key == key) {
+            return .Some(i)
+        }
+    }
+    .None
 }
 
 @overflow(wrap)
@@ -240,106 +304,155 @@ priv fn str_char_at_1based(s: str, idx: u64) -> str {
 }
 
 priv fn eval_index(base: Value, index: Value, line: u64) -> Value fails { RuntimeError } {
-    let idx: i64 = match (index) {
-        .Int(n) => n
-        .Str(_) => fail RuntimeError { line: line, message: "index must be int, got str" }
-        .Bool(_) => fail RuntimeError { line: line, message: "index must be int, got bool" }
-        .List(_) => fail RuntimeError { line: line, message: "index must be int, got list" }
-    }
-    if (idx < 1) {
-        fail RuntimeError { line: line, message: "list index must be >= 1 (got $idx)" }
-    }
-    let pos = idx.to_u64()
     match (base) {
         .List(items) => {
+            let idx: i64 = match (index) {
+                .Int(n) => n
+                .Str(_) => fail RuntimeError { line: line, message: "index must be Int, got Str" }
+                .Bool(_) => fail RuntimeError { line: line, message: "index must be Int, got Bool" }
+                .List(_) => fail RuntimeError { line: line, message: "index must be Int, got List" }
+                .Map(_) => fail RuntimeError { line: line, message: "index must be Int, got Map" }
+            }
+            if (idx < 1) {
+                fail RuntimeError { line: line, message: "list index must be >= 1 (got $idx)" }
+            }
+            let pos = idx.to_u64()
             if (pos <= items.len()) {
                 clone_value(items[pos - 1])
             } else {
                 .Str("")
             }
         }
-        .Str(s) => .Str(str_char_at_1based(s, pos))
-        .Int(_) => fail RuntimeError { line: line, message: "cannot index int" }
-        .Bool(_) => fail RuntimeError { line: line, message: "cannot index bool" }
-    }
-}
-
-priv fn set_list_path(mut items: Vec<Value>, indices: Vec<i64>, dim: u64, move val: Value, name: str, line: u64) -> bool fails { RuntimeError } {
-    let idx = indices[dim].to_u64()
-    while (items.len() < idx) {
-        items.push(.Str(""))
-    }
-    let slot = idx - 1
-    if (dim + 1 == indices.len()) {
-        items[slot] = val
-        return true
-    }
-    let cur = std.mem.replace(mut items[slot], .Str(""))
-    let next_list: Vec<Value> = match (cur) {
-        .List(sub) => sub
-        .Str(s) => {
-            if (s.len() == 0) {
-                []
+        .Map(pairs) => {
+            let key: str = match (index) {
+                .Str(s) => s.clone()
+                .Int(_) => fail RuntimeError { line: line, message: "map key must be Str, got Int" }
+                .Bool(_) => fail RuntimeError { line: line, message: "map key must be Str, got Bool" }
+                .List(_) => fail RuntimeError { line: line, message: "map key must be Str, got List" }
+                .Map(_) => fail RuntimeError { line: line, message: "map key must be Str, got Map" }
+            }
+            if map_pair_find(pairs, key) is .Some(i) {
+                clone_value(pairs[i].val)
             } else {
-                items[slot] = .Str(s)
-                fail RuntimeError {
-                    line: line
-                    message: "cannot index non-list element in '$name' (got str)"
-                }
+                .Str("")
             }
         }
-        .Int(n) => {
-            items[slot] = .Int(n)
-            fail RuntimeError {
-                line: line
-                message: "cannot index non-list element in '$name' (got int)"
+        .Str(s) => {
+            let idx: i64 = match (index) {
+                .Int(n) => n
+                .Str(_) => fail RuntimeError { line: line, message: "index must be Int, got Str" }
+                .Bool(_) => fail RuntimeError { line: line, message: "index must be Int, got Bool" }
+                .List(_) => fail RuntimeError { line: line, message: "index must be Int, got List" }
+                .Map(_) => fail RuntimeError { line: line, message: "index must be Int, got Map" }
             }
-        }
-        .Bool(b) => {
-            items[slot] = .Bool(b)
-            fail RuntimeError {
-                line: line
-                message: "cannot index non-list element in '$name' (got bool)"
+            if (idx < 1) {
+                fail RuntimeError { line: line, message: "list index must be >= 1 (got $idx)" }
             }
+            .Str(str_char_at_1based(s, idx.to_u64()))
         }
+        .Int(_) => fail RuntimeError { line: line, message: "cannot index Int" }
+        .Bool(_) => fail RuntimeError { line: line, message: "cannot index Bool" }
     }
-    let res = try {
-        let _ = set_list_path(mut next_list, indices, dim + 1, move val, name, line)?
-    }
-    items[slot] = .List(next_list)
-    res?
-    true
 }
 
-priv fn apply_eli_index(mut env: Env, name: str, indices: Vec<i64>, move val: Value, line: u64) fails { RuntimeError } {
+priv fn empty_container_for(next_idx: Value) -> Value {
+    if next_idx is .Str(_) {
+        .Map([])
+    } else {
+        .List([])
+    }
+}
+
+priv fn set_container_path(move cur: Value, indices: Vec<Value>, dim: u64, move val: Value, name: str, line: u64) -> Value fails { RuntimeError } {
+    let idx_val = indices[dim]
+    match (cur) {
+        .List(items) => {
+            let idx = eval_index_val(idx_val, line)?.to_u64()
+            while (items.len() < idx) {
+                items.push(.Str(""))
+            }
+            let slot = idx - 1
+            if (dim + 1 == indices.len()) {
+                items[slot] = move val
+                return .List(items)
+            }
+            let child = std.mem.replace(mut items[slot], .Str(""))
+            let promoted: Value = match (child) {
+                .Str(s) => {
+                    if (s.len() == 0) {
+                        empty_container_for(indices[dim + 1])
+                    } else {
+                        fail RuntimeError { line: line, message: "cannot index non-container element in '$name' (got Str)" }
+                    }
+                }
+                .Int(_) => fail RuntimeError { line: line, message: "cannot index non-container element in '$name' (got Int)" }
+                .Bool(_) => fail RuntimeError { line: line, message: "cannot index non-container element in '$name' (got Bool)" }
+                .List(sub) => .List(sub)
+                .Map(sub) => .Map(sub)
+            }
+            let updated = set_container_path(move promoted, indices, dim + 1, move val, name, line)?
+            items[slot] = move updated
+            .List(items)
+        }
+        .Map(pairs) => {
+            let key: str = match (idx_val) {
+                .Str(s) => s.clone()
+                .Int(_) => fail RuntimeError { line: line, message: "map key must be Str, got Int" }
+                .Bool(_) => fail RuntimeError { line: line, message: "map key must be Str, got Bool" }
+                .List(_) => fail RuntimeError { line: line, message: "map key must be Str, got List" }
+                .Map(_) => fail RuntimeError { line: line, message: "map key must be Str, got Map" }
+            }
+            if (dim + 1 == indices.len()) {
+                map_pair_upsert(mut pairs, key, move val)
+                return .Map(pairs)
+            }
+            let existing: Value = if map_pair_find(pairs, key) is .Some(i) {
+                clone_value(pairs[i].val)
+            } else {
+                empty_container_for(indices[dim + 1])
+            }
+            let promoted: Value = match (existing) {
+                .Str(s) => {
+                    if (s.len() == 0) {
+                        empty_container_for(indices[dim + 1])
+                    } else {
+                        fail RuntimeError { line: line, message: "cannot index non-container element in '$name' (got Str)" }
+                    }
+                }
+                .Int(_) => fail RuntimeError { line: line, message: "cannot index non-container element in '$name' (got Int)" }
+                .Bool(_) => fail RuntimeError { line: line, message: "cannot index non-container element in '$name' (got Bool)" }
+                .List(sub) => .List(sub)
+                .Map(sub) => .Map(sub)
+            }
+            let updated = set_container_path(move promoted, indices, dim + 1, move val, name, line)?
+            map_pair_upsert(mut pairs, key, move updated)
+            .Map(pairs)
+        }
+        .Str(_) => fail RuntimeError { line: line, message: "variable '$name' is Str, expected List or Map" }
+        .Int(_) => fail RuntimeError { line: line, message: "variable '$name' is Int, expected List or Map" }
+        .Bool(_) => fail RuntimeError { line: line, message: "variable '$name' is Bool, expected List or Map" }
+    }
+}
+
+priv fn apply_eli_index(mut env: Env, name: str, indices: Vec<Value>, move val: Value, line: u64) fails { RuntimeError } {
     if !env.vars.contains(name) {
         fail RuntimeError {
             line: line
-            message: "undefined variable '$name' (hint: create a list first with 'eli $name: list, []')"
+            message: "undefined variable '$name' (hint: create a List or Map first with 'Eli $name, []' or 'Eli $name, {}')"
         }
     }
     let .Some(root) = env.vars.remove(name) else {
         fail RuntimeError { line: line, message: "undefined variable '$name'" }
     }
-    match (root) {
-        .List(items) => {
-            let res = try {
-                let _ = set_list_path(mut items, indices, 0, move val, name, line)?
-            }
-            env.vars.insert(name.clone(), .List(items))
-            res?
-        }
-        .Str(s) => {
-            env.vars.insert(name.clone(), .Str(s))
-            fail RuntimeError { line: line, message: "variable '$name' is str, expected list" }
-        }
-        .Int(n) => {
-            env.vars.insert(name.clone(), .Int(n))
-            fail RuntimeError { line: line, message: "variable '$name' is int, expected list" }
-        }
-        .Bool(b) => {
-            env.vars.insert(name.clone(), .Bool(b))
-            fail RuntimeError { line: line, message: "variable '$name' is bool, expected list" }
+    let backup = clone_value(root)
+    let res = try {
+        set_container_path(move root, indices, 0, move val, name, line)?
+    }
+    match (res) {
+        .Ok(updated) => env.vars.insert(name.clone(), move updated)
+        .Err(e) => {
+            env.vars.insert(name.clone(), move backup)
+            fail e
         }
     }
 }
@@ -384,6 +497,7 @@ priv fn apply_mas(lv: Value, rv: Value, line: u64) -> Value fails { RuntimeError
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot add int and str" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot add int and bool" }
                 .List(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot add int and list" }
+                .Map(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot add int and map" }
             }
         }
         .Str(a) => {
@@ -396,6 +510,7 @@ priv fn apply_mas(lv: Value, rv: Value, line: u64) -> Value fails { RuntimeError
                 .Int(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot concat str and int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot concat str and bool" }
                 .List(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot concat str and list" }
+                .Map(_) => fail RuntimeError { line: line, message: "type mismatch in mas: cannot concat str and map" }
             }
         }
         .List(items) => {
@@ -412,10 +527,12 @@ priv fn apply_mas(lv: Value, rv: Value, line: u64) -> Value fails { RuntimeError
                 .Str(s) => out.push(.Str(s.clone()))
                 .Int(n) => out.push(.Int(n))
                 .Bool(b) => out.push(.Bool(b))
+                .Map(pairs) => out.push(clone_map_pairs(pairs))
             }
             .List(out)
         }
         .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in mas: bool is not supported" }
+        .Map(_) => fail RuntimeError { line: line, message: "type mismatch in mas: map is not supported" }
     }
 }
 
@@ -427,11 +544,13 @@ priv fn apply_prod(lv: Value, rv: Value, line: u64) -> Value fails { RuntimeErro
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got str" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got bool" }
                 .List(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got list" }
+                .Map(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got map" }
             }
         }
         .Str(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got str" }
         .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got bool" }
         .List(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got list" }
+        .Map(_) => fail RuntimeError { line: line, message: "type mismatch in prod: expected int, got map" }
     }
 }
 
@@ -456,10 +575,12 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
                     .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison" }
                     .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison" }
                     .List(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison" }
+                    .Map(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison" }
                 }
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison: expected int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison: expected int" }
                 .List(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison: expected int" }
+                .Map(_) => fail RuntimeError { line: line, message: "type mismatch in '<' comparison: expected int" }
             }
         }
         .Le => {
@@ -469,10 +590,12 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
                     .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison" }
                     .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison" }
                     .List(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison" }
+                    .Map(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison" }
                 }
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison: expected int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison: expected int" }
                 .List(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison: expected int" }
+                .Map(_) => fail RuntimeError { line: line, message: "type mismatch in '<=' comparison: expected int" }
             }
         }
         .Gt => {
@@ -482,10 +605,12 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
                     .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison" }
                     .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison" }
                     .List(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison" }
+                    .Map(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison" }
                 }
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison: expected int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison: expected int" }
                 .List(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison: expected int" }
+                .Map(_) => fail RuntimeError { line: line, message: "type mismatch in '>' comparison: expected int" }
             }
         }
         .Ge => {
@@ -495,17 +620,19 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
                     .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison" }
                     .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison" }
                     .List(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison" }
+                    .Map(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison" }
                 }
                 .Str(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison: expected int" }
                 .Bool(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison: expected int" }
                 .List(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison: expected int" }
+                .Map(_) => fail RuntimeError { line: line, message: "type mismatch in '>=' comparison: expected int" }
             }
         }
     }
 }
 
 priv fn is_builtin_fn(name: str) -> bool {
-    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf"
+    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Keys" || name == "Values" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf"
 }
 
 priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
@@ -523,9 +650,10 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
         expect_arity(name, args, 1, line)?
         return match (args[0]) {
             .List(items) => .Int(items.len().to_i64())
+            .Map(pairs) => .Int(pairs.len().to_i64())
             .Str(s) => .Int(str_char_count(s).to_i64())
-            .Int(_) => fail RuntimeError { line: line, message: "Len() expects List or Str, got Int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "Len() expects List or Str, got Bool" }
+            .Int(_) => fail RuntimeError { line: line, message: "Len() expects List, Map, or Str, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Len() expects List, Map, or Str, got Bool" }
         }
     }
     if (name == "Has") {
@@ -542,9 +670,19 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
                 }
                 .Bool(found)
             }
-            .Str(_) => fail RuntimeError { line: line, message: "Has() expects List as first argument, got Str" }
-            .Int(_) => fail RuntimeError { line: line, message: "Has() expects List as first argument, got Int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "Has() expects List as first argument, got Bool" }
+            .Map(pairs) => {
+                let key = match (args[1]) {
+                    .Str(s) => s.clone()
+                    .Int(_) => fail RuntimeError { line: line, message: "Has() map key must be Str, got Int" }
+                    .Bool(_) => fail RuntimeError { line: line, message: "Has() map key must be Str, got Bool" }
+                    .List(_) => fail RuntimeError { line: line, message: "Has() map key must be Str, got List" }
+                    .Map(_) => fail RuntimeError { line: line, message: "Has() map key must be Str, got Map" }
+                }
+                .Bool(map_pair_find(pairs, key).is_some())
+            }
+            .Str(_) => fail RuntimeError { line: line, message: "Has() expects List or Map as first argument, got Str" }
+            .Int(_) => fail RuntimeError { line: line, message: "Has() expects List or Map as first argument, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Has() expects List or Map as first argument, got Bool" }
         }
     }
     if (name == "Find") {
@@ -564,6 +702,7 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
             .Str(_) => fail RuntimeError { line: line, message: "Find() expects List as first argument, got Str" }
             .Int(_) => fail RuntimeError { line: line, message: "Find() expects List as first argument, got Int" }
             .Bool(_) => fail RuntimeError { line: line, message: "Find() expects List as first argument, got Bool" }
+            .Map(_) => fail RuntimeError { line: line, message: "Find() expects List as first argument, got Map" }
         }
     }
     if (name == "Insert") {
@@ -573,6 +712,7 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
             .Str(_) => fail RuntimeError { line: line, message: "Insert() index must be Int, got Str" }
             .Bool(_) => fail RuntimeError { line: line, message: "Insert() index must be Int, got Bool" }
             .List(_) => fail RuntimeError { line: line, message: "Insert() index must be Int, got List" }
+            .Map(_) => fail RuntimeError { line: line, message: "Insert() index must be Int, got Map" }
         }
         return match (args[0]) {
             .List(items) => {
@@ -596,18 +736,20 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
             .Str(_) => fail RuntimeError { line: line, message: "Insert() expects List as first argument, got Str" }
             .Int(_) => fail RuntimeError { line: line, message: "Insert() expects List as first argument, got Int" }
             .Bool(_) => fail RuntimeError { line: line, message: "Insert() expects List as first argument, got Bool" }
+            .Map(_) => fail RuntimeError { line: line, message: "Insert() expects List as first argument, got Map" }
         }
     }
     if (name == "Remove") {
         expect_arity(name, args, 2, line)?
-        let idx: i64 = match (args[1]) {
-            .Int(n) => n
-            .Str(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got Str" }
-            .Bool(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got Bool" }
-            .List(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got List" }
-        }
         return match (args[0]) {
             .List(items) => {
+                let idx: i64 = match (args[1]) {
+                    .Int(n) => n
+                    .Str(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got Str" }
+                    .Bool(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got Bool" }
+                    .List(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got List" }
+                    .Map(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got Map" }
+                }
                 let max_pos = items.len().to_i64()
                 if (idx < 1 || idx > max_pos) {
                     fail RuntimeError { line: line, message: "Remove() index $idx out of range (1..=$max_pos)" }
@@ -621,9 +763,57 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
                 }
                 .List(out)
             }
-            .Str(_) => fail RuntimeError { line: line, message: "Remove() expects List as first argument, got Str" }
-            .Int(_) => fail RuntimeError { line: line, message: "Remove() expects List as first argument, got Int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "Remove() expects List as first argument, got Bool" }
+            .Map(pairs) => {
+                let key = match (args[1]) {
+                    .Str(s) => s.clone()
+                    .Int(_) => fail RuntimeError { line: line, message: "Remove() map key must be Str, got Int" }
+                    .Bool(_) => fail RuntimeError { line: line, message: "Remove() map key must be Str, got Bool" }
+                    .List(_) => fail RuntimeError { line: line, message: "Remove() map key must be Str, got List" }
+                    .Map(_) => fail RuntimeError { line: line, message: "Remove() map key must be Str, got Map" }
+                }
+                let out: Vec<ValuePair> = []
+                for p in pairs {
+                    if (p.key != key) {
+                        out.push(ValuePair { key: p.key.clone(), val: clone_value(p.val) })
+                    }
+                }
+                .Map(out)
+            }
+            .Str(_) => fail RuntimeError { line: line, message: "Remove() expects List or Map as first argument, got Str" }
+            .Int(_) => fail RuntimeError { line: line, message: "Remove() expects List or Map as first argument, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Remove() expects List or Map as first argument, got Bool" }
+        }
+    }
+    if (name == "Keys") {
+        expect_arity(name, args, 1, line)?
+        return match (args[0]) {
+            .Map(pairs) => {
+                let out: Vec<Value> = []
+                for p in pairs {
+                    out.push(.Str(p.key.clone()))
+                }
+                .List(out)
+            }
+            .Str(_) => fail RuntimeError { line: line, message: "Keys() expects Map, got Str" }
+            .Int(_) => fail RuntimeError { line: line, message: "Keys() expects Map, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Keys() expects Map, got Bool" }
+            .List(_) => fail RuntimeError { line: line, message: "Keys() expects Map, got List" }
+        }
+    }
+    if (name == "Values") {
+        expect_arity(name, args, 1, line)?
+        return match (args[0]) {
+            .Map(pairs) => {
+                let out: Vec<Value> = []
+                for p in pairs {
+                    out.push(clone_value(p.val))
+                }
+                .List(out)
+            }
+            .Str(_) => fail RuntimeError { line: line, message: "Values() expects Map, got Str" }
+            .Int(_) => fail RuntimeError { line: line, message: "Values() expects Map, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Values() expects Map, got Bool" }
+            .List(_) => fail RuntimeError { line: line, message: "Values() expects Map, got List" }
         }
     }
     if (name == "Pick") {
@@ -633,12 +823,14 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
             .Str(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Str" }
             .Bool(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Bool" }
             .List(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got List" }
+            .Map(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Map" }
         }
         let b: i64 = match (args[1]) {
             .Int(n) => n
             .Str(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Str" }
             .Bool(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Bool" }
             .List(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got List" }
+            .Map(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Map" }
         }
         return .Int(pick_random(mut env, a, b))
     }
@@ -655,6 +847,7 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
                 .Int(n)
             }
             .List(_) => fail RuntimeError { line: line, message: "Int() cannot convert List to Int" }
+            .Map(_) => fail RuntimeError { line: line, message: "Int() cannot convert Map to Int" }
         }
     }
     if (name == "Str") {
@@ -668,6 +861,7 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
             .Int(_) => fail RuntimeError { line: line, message: "PeterVal() expects widget id String, got Int" }
             .Bool(_) => fail RuntimeError { line: line, message: "PeterVal() expects widget id String, got Bool" }
             .List(_) => fail RuntimeError { line: line, message: "PeterVal() expects widget id String, got List" }
+            .Map(_) => fail RuntimeError { line: line, message: "PeterVal() expects widget id String, got Map" }
         }
         return match (env.ui.get_str_value(id)) {
             .Some(arg) => match (arg) {
@@ -724,6 +918,7 @@ priv fn eval_index_val(val: Value, line: u64) -> i64 fails { RuntimeError } {
         .Str(_) => fail RuntimeError { line: line, message: "index must be int, got str" }
         .Bool(_) => fail RuntimeError { line: line, message: "index must be int, got bool" }
         .List(_) => fail RuntimeError { line: line, message: "index must be int, got list" }
+        .Map(_) => fail RuntimeError { line: line, message: "index must be int, got map" }
     }
     if (idx < 1) {
         fail RuntimeError { line: line, message: "list index must be >= 1 (got $idx)" }
@@ -746,6 +941,22 @@ priv fn eval_expr_pure(mut env: Env, expr: Expr, line: u64, mut out: Vec<str>) -
                 items.push(eval_expr_pure(mut env, elem, line, mut out)?)
             }
             .List(items)
+        }
+        .MapLit(entries) => {
+            let pairs: Vec<ValuePair> = []
+            for entry in entries {
+                let kv = eval_expr_pure(mut env, entry.key, line, mut out)?
+                let k = match (kv) {
+                    .Str(s) => s.clone()
+                    .Int(_) => fail RuntimeError { line: line, message: "map literal key must be Str, got Int" }
+                    .Bool(_) => fail RuntimeError { line: line, message: "map literal key must be Str, got Bool" }
+                    .List(_) => fail RuntimeError { line: line, message: "map literal key must be Str, got List" }
+                    .Map(_) => fail RuntimeError { line: line, message: "map literal key must be Str, got Map" }
+                }
+                let vv = eval_expr_pure(mut env, entry.value, line, mut out)?
+                map_pair_upsert(mut pairs, k, move vv)
+            }
+            .Map(pairs)
         }
         .Index { base, index } => {
             let bv = eval_expr_pure(mut env, base.view(), line, mut out)?
@@ -837,6 +1048,7 @@ priv fn eval_cond_pure(mut env: Env, cond: Cond, line: u64, kw: str, mut out: Ve
                 .Int(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got int" }
                 .Str(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got str" }
                 .List(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got list" }
+                .Map(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got map" }
             }
         }
         .Compare { left, op, right } => {
@@ -853,6 +1065,7 @@ priv fn expect_ui_str(vals: Vec<Value>, idx: u64, action_name: str, line: u64) -
         .Int(n) => "$n"
         .Bool(b) => if (b) { "True" } else { "False" }
         .List(_) => fail RuntimeError { line: line, message: "ui $action_name: expected string argument" }
+        .Map(_) => fail RuntimeError { line: line, message: "ui $action_name: expected string argument" }
     }
 }
 
@@ -862,6 +1075,7 @@ priv fn expect_ui_int(vals: Vec<Value>, idx: u64, action_name: str, line: u64) -
         .Str(_) => fail RuntimeError { line: line, message: "ui $action_name: expected int argument, got str" }
         .Bool(_) => fail RuntimeError { line: line, message: "ui $action_name: expected int argument, got bool" }
         .List(_) => fail RuntimeError { line: line, message: "ui $action_name: expected int argument, got list" }
+        .Map(_) => fail RuntimeError { line: line, message: "ui $action_name: expected int argument, got map" }
     }
 }
 
@@ -871,6 +1085,7 @@ priv fn expect_ui_bool(vals: Vec<Value>, idx: u64, action_name: str, line: u64) 
         .Int(_) => fail RuntimeError { line: line, message: "ui $action_name: expected bool argument, got int" }
         .Str(_) => fail RuntimeError { line: line, message: "ui $action_name: expected bool argument, got str" }
         .List(_) => fail RuntimeError { line: line, message: "ui $action_name: expected bool argument, got list" }
+        .Map(_) => fail RuntimeError { line: line, message: "ui $action_name: expected bool argument, got map" }
     }
 }
 
@@ -885,6 +1100,7 @@ priv fn list_to_layer_rows(val: Value, action_name: str, line: u64) -> Vec<Layer
                     .Int(_) => false
                     .Bool(_) => false
                     .List(_) => false
+                    .Map(_) => false
                 }
                 if (!skip) {
                     rows.push(LayerRow { index: i + 1, text: item.display() })
@@ -895,6 +1111,7 @@ priv fn list_to_layer_rows(val: Value, action_name: str, line: u64) -> Vec<Layer
         .Str(_) => fail RuntimeError { line: line, message: "ui $action_name: expected list value, got str" }
         .Int(_) => fail RuntimeError { line: line, message: "ui $action_name: expected list value, got int" }
         .Bool(_) => fail RuntimeError { line: line, message: "ui $action_name: expected list value, got bool" }
+        .Map(_) => fail RuntimeError { line: line, message: "ui $action_name: expected list value, got map" }
     }
 }
 
@@ -904,6 +1121,7 @@ priv fn list_total_len(val: Value) -> u64 {
         .Str(_) => 0
         .Int(_) => 0
         .Bool(_) => 0
+        .Map(_) => 0
     }
 }
 
@@ -1073,6 +1291,7 @@ priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u
                 .Str(s) => env.ui.set_text_or_value(id, s.clone(), .None, .None, .None, 0)
                 .Int(iv) => env.ui.set_text_or_value(id, "$iv", .Some(iv), .None, .None, 0)
                 .Bool(bv) => env.ui.set_text_or_value(id, if (bv) { "True" } else { "False" }, .None, .Some(bv), .None, 0)
+                .Map(_) => env.ui.set_text_or_value(id, v.display(), .None, .None, .None, 0)
                 .List(_) => {
                     let rows = list_to_layer_rows(v, "set", line)?
                     let total = list_total_len(v)
@@ -1133,10 +1352,9 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
             env.vars.insert(name.clone(), val)
         }
         .EliIndex { name, indices, value, line } => {
-            let idxs: Vec<i64> = []
+            let idxs: Vec<Value> = []
             for idx_expr in indices {
-                let iv = eval_expr_pure(mut env, idx_expr, line, mut out)?
-                idxs.push(eval_index_val(iv, line)?)
+                idxs.push(eval_expr_pure(mut env, idx_expr, line, mut out)?)
             }
             let val = eval_expr_pure(mut env, value, line, mut out)?
             apply_eli_index(mut env, name, idxs, move val, line)?
@@ -1197,6 +1415,39 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
         }
         .Import { name, is_file, line } => {
             if (is_file) {
+                if (env.use_vfs) {
+                    if (env.import_depth >= MAX_IMPORT_DEPTH) {
+                        fail RuntimeError { line: line, message: "maximum import depth exceeded ($MAX_IMPORT_DEPTH)" }
+                    }
+                    let resolved = vfs_normalize(name, env.script_dir)
+                    if (env.imported_files.contains(resolved)) {
+                        fail RuntimeError { line: line, message: "circular import detected: '$resolved'" }
+                    }
+                    let src = env.vfs.read_file(resolved, "/", line)?
+                    let imported_stmts = parse_program(src) catch {
+                        ParseError { line: el, col, message } => {
+                            let e = ParseError { line: el, col: col, message: message }
+                            fail RuntimeError { line: line, message: "in '$resolved': ${e.format()}" }
+                        }
+                    }
+                    let saved_dir = env.script_dir.clone()
+                    env.script_dir = vfs_parent(resolved)
+                    env.import_depth += 1
+                    let _ = env.imported_files.insert(resolved.clone())
+                    let imp_res = try {
+                        for inner in imported_stmts {
+                            eval_stmt_collect(mut env, inner, mut out)?
+                            if (env.returned) {
+                                break
+                            }
+                        }
+                    }
+                    let _ = env.imported_files.remove(resolved)
+                    env.import_depth -= 1
+                    env.script_dir = saved_dir
+                    imp_res?
+                    return
+                }
                 if (!env.allow_file_imports) {
                     fail RuntimeError { line: line, message: "file imports are disabled in web sandbox" }
                 }
@@ -1279,6 +1530,9 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
                         }
                         .List(_) => {
                             fail RuntimeError { line: line, message: "expected int or bool condition in veganos, got list" }
+                        }
+                        .Map(_) => {
+                            fail RuntimeError { line: line, message: "expected int or bool condition in veganos, got map" }
                         }
                     }
                 }
@@ -1421,6 +1675,22 @@ priv fn eval_expr_io(mut env: Env, expr: Expr, line: u64, mut pending: std.bytes
             }
             .List(items)
         }
+        .MapLit(entries) => {
+            let pairs: Vec<ValuePair> = []
+            for entry in entries {
+                let kv = eval_expr_io(mut env, entry.key, line, mut pending, live_stdin)?
+                let k = match (kv) {
+                    .Str(s) => s.clone()
+                    .Int(_) => fail RuntimeError { line: line, message: "map literal key must be Str, got Int" }
+                    .Bool(_) => fail RuntimeError { line: line, message: "map literal key must be Str, got Bool" }
+                    .List(_) => fail RuntimeError { line: line, message: "map literal key must be Str, got List" }
+                    .Map(_) => fail RuntimeError { line: line, message: "map literal key must be Str, got Map" }
+                }
+                let vv = eval_expr_io(mut env, entry.value, line, mut pending, live_stdin)?
+                map_pair_upsert(mut pairs, k, move vv)
+            }
+            .Map(pairs)
+        }
         .Index { base, index } => {
             let bv = eval_expr_io(mut env, base.view(), line, mut pending, live_stdin)?
             let iv = eval_expr_io(mut env, index.view(), line, mut pending, live_stdin)?
@@ -1442,6 +1712,9 @@ priv fn eval_expr_io(mut env: Env, expr: Expr, line: u64, mut pending: std.bytes
                     let vals: Vec<Value> = []
                     for arg in args {
                         vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
+                    }
+                    if (lib == "Fs") {
+                        return eval_fs_io(mut env, name, vals, line)?
                     }
                     return eval_stdlib(mut env, lib, name, vals, line)?
                 }
@@ -1511,6 +1784,7 @@ priv fn eval_cond_io(mut env: Env, cond: Cond, line: u64, kw: str, mut pending: 
                 .Int(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got int" }
                 .Str(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got str" }
                 .List(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got list" }
+                .Map(_) => fail RuntimeError { line: line, message: "expected bool condition in $kw, got map" }
             }
         }
         .Compare { left, op, right } => {
@@ -1541,10 +1815,9 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
             env.vars.insert(name.clone(), val)
         }
         .EliIndex { name, indices, value, line } => {
-            let idxs: Vec<i64> = []
+            let idxs: Vec<Value> = []
             for idx_expr in indices {
-                let iv = eval_expr_io(mut env, idx_expr, line, mut pending, live_stdin)?
-                idxs.push(eval_index_val(iv, line)?)
+                idxs.push(eval_expr_io(mut env, idx_expr, line, mut pending, live_stdin)?)
             }
             let val = eval_expr_io(mut env, value, line, mut pending, live_stdin)?
             apply_eli_index(mut env, name, idxs, move val, line)?
@@ -1598,7 +1871,11 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
                     for arg in args {
                         vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
                     }
-                    let _ = eval_stdlib(mut env, lib, name, vals, line)?
+                    if (lib == "Fs") {
+                        let _ = eval_fs_io(mut env, name, vals, line)?
+                    } else {
+                        let _ = eval_stdlib(mut env, lib, name, vals, line)?
+                    }
                     return
                 }
             }
@@ -1723,6 +2000,9 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
                         .List(_) => {
                             fail RuntimeError { line: line, message: "expected int or bool condition in veganos, got list" }
                         }
+                        .Map(_) => {
+                            fail RuntimeError { line: line, message: "expected int or bool condition in veganos, got map" }
+                        }
                     }
                 }
                 .Compare { .. } => {
@@ -1777,7 +2057,7 @@ pub fn dispatch_ui_event(mut env: Env, ev: UiEvent, mut out: Vec<str>) -> bool f
     !env.returned && env.ui.open
 }
 
-priv fn format_web_json(ok: bool, exit_code: u8, stdout_lines: Vec<str>, err_msg: Option<str>, ui_json: Option<str>) -> str {
+priv fn format_web_json(ok: bool, exit_code: u8, stdout_lines: Vec<str>, err_msg: Option<str>, ui_json: Option<str>, fs_json: str) -> str {
     let ok_s = if (ok) { "true" } else { "false" }
     let encoded_lines: Vec<str> = []
     for line in stdout_lines {
@@ -1792,24 +2072,44 @@ priv fn format_web_json(ok: bool, exit_code: u8, stdout_lines: Vec<str>, err_msg
         .Some(j) => j.clone()
         .None => "null"
     }
-    "{\"ok\":$ok_s,\"exit_code\":$exit_code,\"stdout\":[$out_arr],\"error\":$err_s,\"ui\":$ui_s}"
+    "{\"ok\":$ok_s,\"exit_code\":$exit_code,\"stdout\":[$out_arr],\"error\":$err_s,\"ui\":$ui_s,\"fs\":$fs_json}"
 }
 
 pub fn run_web_session(code: str, stdin_lines: Vec<str>, events: Vec<WebUiEvent>, seed: u64) -> str {
-    run_web_session_with_time(code, stdin_lines, events, seed, 0)
+    run_web_session_v2(code, stdin_lines, events, seed, 0, .None, [])
 }
 
 pub fn run_web_session_with_time(code: str, stdin_lines: Vec<str>, events: Vec<WebUiEvent>, seed: u64, now_ns: i64) -> str {
+    run_web_session_v2(code, stdin_lines, events, seed, now_ns, .None, [])
+}
+
+pub fn run_web_session_v2(
+    code: str,
+    stdin_lines: Vec<str>,
+    events: Vec<WebUiEvent>,
+    seed: u64,
+    now_ns: i64,
+    vfs_files: Option<Map<str, str>>,
+    cli_args: Vec<str>,
+) -> str {
+    let initial_vfs = match (vfs_files) {
+        .Some(files) => Vfs.from_files(files)
+        .None => Vfs.default_linux()
+    }
     let stmts = parse_program(code) catch {
         ParseError { line, col, message } => {
             let e = ParseError { line: line, col: col, message: message }
-            return format_web_json(false, 1, [], .Some(e.format()), .None)
+            return format_web_json(false, 1, [], .Some(e.format()), .None, initial_vfs.to_json())
         }
     }
     let env = Env.with_seed(seed)
     env.inputs = stdin_lines.clone()
     env.headless_ui = true
-    env.allow_file_imports = false
+    env.allow_file_imports = true
+    env.use_vfs = true
+    env.vfs = initial_vfs
+    env.script_dir = "/home/jvstus"
+    env.cli_args = cli_args.clone()
     env.now_unix_ns = now_ns
     env.max_steps = DEFAULT_WEB_MAX_STEPS
     let out: Vec<str> = []
@@ -1830,7 +2130,7 @@ pub fn run_web_session_with_time(code: str, stdin_lines: Vec<str>, events: Vec<W
             } else {
                 .None
             }
-            return format_web_json(false, 1, out, .Some(e.format()), ui_j)
+            return format_web_json(false, 1, out, .Some(e.format()), ui_j, env.vfs.to_json())
         }
     }
     if (!env.returned && env.ui.open) {
@@ -1844,7 +2144,7 @@ pub fn run_web_session_with_time(code: str, stdin_lines: Vec<str>, events: Vec<W
                     RuntimeError { line, message } => {
                         let e = RuntimeError { line: line, message: message }
                         env.ui.layout()
-                        return format_web_json(false, 1, out, .Some(e.format()), .Some(env.ui.to_json()))
+                        return format_web_json(false, 1, out, .Some(e.format()), .Some(env.ui.to_json()), env.vfs.to_json())
                     }
                 }
                 if (!keep) {
@@ -1862,11 +2162,11 @@ pub fn run_web_session_with_time(code: str, stdin_lines: Vec<str>, events: Vec<W
                     exit_code = c.to_u8()
                 } else {
                     let ui_j: Option<str> = if (env.ui.open) { .Some(env.ui.to_json()) } else { .None }
-                    return format_web_json(false, 1, out, .Some("runtime error: veg exit code out of range (0..=255): $c"), ui_j)
+                    return format_web_json(false, 1, out, .Some("runtime error: veg exit code out of range (0..=255): $c"), ui_j, env.vfs.to_json())
                 }
             }
         }
     }
     let ui_j: Option<str> = if (env.ui.open) { .Some(env.ui.to_json()) } else { .None }
-    format_web_json(true, exit_code, out, .None, ui_j)
+    format_web_json(true, exit_code, out, .None, ui_j, env.vfs.to_json())
 }

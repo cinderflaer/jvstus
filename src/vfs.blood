@@ -1,0 +1,276 @@
+namespace jvstus
+
+pub const VFS_MAX_FILES: u64 = 64
+pub const VFS_MAX_TOTAL_BYTES: u64 = 65536
+
+pub struct Vfs {
+    pub files: Map<str, str>
+    pub dirs: Set<str>
+}
+
+priv fn compare_str_asc(a: str, b: str) -> Ordering {
+    let min_len = if (a.len() < b.len()) { a.len() } else { b.len() }
+    for i in 0..min_len {
+        if (a.byte(i) < b.byte(i)) {
+            return .Less
+        }
+        if (a.byte(i) > b.byte(i)) {
+            return .Greater
+        }
+    }
+    if (a.len() < b.len()) {
+        .Less
+    } else if (a.len() > b.len()) {
+        .Greater
+    } else {
+        .Equal
+    }
+}
+
+pub fn vfs_normalize(raw: str, cwd: str) -> str {
+    let combined = if (raw.starts_with("/")) {
+        raw.clone()
+    } else if (cwd == "/") {
+        "/$raw"
+    } else {
+        "$cwd/$raw"
+    }
+    let parts = combined.split("/")
+    let stack: Vec<str> = []
+    for p in parts {
+        if (p.len() == 0 || p == ".") {
+            continue
+        } else if (p == "..") {
+            if (stack.len() > 0) {
+                let _ = stack.pop() catch { NotFound { .. } => "" }
+            }
+        } else {
+            stack.push(p.clone())
+        }
+    }
+    if (stack.len() == 0) {
+        "/"
+    } else {
+        let joined = std.text.join(stack, "/")
+        "/$joined"
+    }
+}
+
+pub fn vfs_parent(path: str) -> str {
+    let norm = vfs_normalize(path, "/")
+    if (norm == "/") {
+        return "/"
+    }
+    let last_slash: Option<u64> = .None
+    for i in 0..norm.len() {
+        if (norm.byte(i) == '/') {
+            last_slash = .Some(i)
+        }
+    }
+    if last_slash is .Some(idx) {
+        if (idx == 0) {
+            "/"
+        } else {
+            norm[0..idx].clone()
+        }
+    } else {
+        "/"
+    }
+}
+
+priv fn vfs_ensure_parents(mut dirs: Set<str>, path: str) {
+    let cur = vfs_parent(path)
+    loop {
+        let _ = dirs.insert(cur.clone())
+        if (cur == "/") {
+            break
+        }
+        cur = vfs_parent(cur)
+    }
+}
+
+pub fn Vfs.empty() -> Vfs {
+    let dirs: Set<str> = Set.new()
+    let _ = dirs.insert("/")
+    Vfs { files: Map.new(), dirs: dirs }
+}
+
+pub fn Vfs.default_linux() -> Vfs {
+    let v = Vfs.empty()
+    let _ = v.dirs.insert("/etc")
+    let _ = v.dirs.insert("/home")
+    let _ = v.dirs.insert("/home/jvstus")
+    let _ = v.dirs.insert("/tmp")
+    v.files.insert("/etc/os-release", "NAME=\"jvstusOS\"\nVERSION=\"0.7.0 (Bullshit Edition)\"\nID=jvstus\n")
+    v.files.insert("/etc/hostname", "jvstus-box\n")
+    v.files.insert("/etc/motd", "Welcome to jvstusOS — Space separates command & args, comma separates args.\n")
+    v.files.insert("/home/jvstus/hello.jvstus", "Bob \"Hallo aus /home/jvstus/hello.jvstus!\"\n")
+    v.files.insert("/home/jvstus/notes.txt", "Layer 23 nicht vergessen!\n")
+    v
+}
+
+pub fn Vfs.from_files(files: Map<str, str>) -> Vfs {
+    let v = Vfs.empty()
+    let _ = v.dirs.insert("/etc")
+    let _ = v.dirs.insert("/home")
+    let _ = v.dirs.insert("/home/jvstus")
+    let _ = v.dirs.insert("/tmp")
+    let keys = files.keys_view()
+    for k in keys {
+        let norm = vfs_normalize(k, "/home/jvstus")
+        if v.files.len() >= VFS_MAX_FILES {
+            break
+        }
+        let content = files.get(k) catch { NotFound { .. } => "" }
+        vfs_ensure_parents(mut v.dirs, norm)
+        v.files.insert(norm, content)
+    }
+    v
+}
+
+priv fn vfs_total_bytes_excluding(v: Vfs, exclude_path: str) -> u64 {
+    let total: u64 = 0
+    let keys = v.files.keys_view()
+    for k in keys {
+        if (k != exclude_path) {
+            let content = v.files.get_view(k)
+            if content is .Some(s) {
+                total += s.len()
+            }
+        }
+    }
+    total
+}
+
+pub fn Vfs.read_file(v: Vfs, raw: str, cwd: str, line: u64) -> str fails { RuntimeError } {
+    let path = vfs_normalize(raw, cwd)
+    if v.files.get_view(path) is .Some(s) {
+        s.clone()
+    } else {
+        fail RuntimeError { line: line, message: "FsRead(): file not found '$path'" }
+    }
+}
+
+pub fn Vfs.write_file(mut v: Vfs, raw: str, content: str, cwd: str, line: u64) fails { RuntimeError } {
+    let path = vfs_normalize(raw, cwd)
+    if (path == "/" || v.dirs.contains(path)) {
+        fail RuntimeError { line: line, message: "FsWrite(): cannot write to directory '$path'" }
+    }
+    if (!v.files.contains(path) && v.files.len() >= VFS_MAX_FILES) {
+        fail RuntimeError { line: line, message: "virtual filesystem quota exceeded (max $VFS_MAX_FILES files / 64 KiB)" }
+    }
+    let used = vfs_total_bytes_excluding(v, path)
+    if (used + content.len() > VFS_MAX_TOTAL_BYTES) {
+        fail RuntimeError { line: line, message: "virtual filesystem quota exceeded (max $VFS_MAX_FILES files / 64 KiB)" }
+    }
+    vfs_ensure_parents(mut v.dirs, path)
+    v.files.insert(path, content.clone())
+}
+
+pub fn Vfs.append_file(mut v: Vfs, raw: str, content: str, cwd: str, line: u64) fails { RuntimeError } {
+    let path = vfs_normalize(raw, cwd)
+    let next = content.clone()
+    if v.files.get_view(path) is .Some(s) {
+        next = "$s$content"
+    }
+    v.write_file(path, next, "/", line)?
+}
+
+pub fn Vfs.exists(v: Vfs, raw: str, cwd: str) -> bool {
+    let path = vfs_normalize(raw, cwd)
+    v.files.contains(path) || v.dirs.contains(path)
+}
+
+pub fn Vfs.mkdir_all(mut v: Vfs, raw: str, cwd: str) {
+    let path = vfs_normalize(raw, cwd)
+    let cur = path
+    loop {
+        let _ = v.dirs.insert(cur.clone())
+        if (cur == "/") {
+            break
+        }
+        cur = vfs_parent(cur)
+    }
+}
+
+pub fn Vfs.delete_file(mut v: Vfs, raw: str, cwd: str) -> bool {
+    let path = vfs_normalize(raw, cwd)
+    v.files.remove(path).is_some()
+}
+
+pub fn Vfs.list_dir(v: Vfs, raw: str, cwd: str, line: u64) -> Vec<str> fails { RuntimeError } {
+    let dir = vfs_normalize(raw, cwd)
+    if (!v.dirs.contains(dir)) {
+        fail RuntimeError { line: line, message: "FsList(): directory not found '$dir'" }
+    }
+    let seen: Set<str> = Set.new()
+    let entries: Vec<str> = []
+    let prefix = if (dir == "/") { "/" } else { "$dir/" }
+    let plen = prefix.len()
+
+    let fkeys = v.files.keys_view()
+    for p in fkeys {
+        if (p.starts_with(prefix)) {
+            let rest = p[plen..p.len()]
+            let slash_opt: Option<u64> = .None
+            for i in 0..rest.len() {
+                if (rest.byte(i) == '/') {
+                    slash_opt = .Some(i)
+                    break
+                }
+            }
+            let entry = if slash_opt is .Some(idx) {
+                rest[0..idx].clone()
+            } else {
+                rest.clone()
+            }
+            if (entry.len() > 0 && seen.insert(entry.clone())) {
+                entries.push(entry)
+            }
+        }
+    }
+
+    let dkeys = v.dirs.items_view()
+    for p in dkeys {
+        if (p != dir && p.starts_with(prefix)) {
+            let rest = p[plen..p.len()]
+            let slash_opt: Option<u64> = .None
+            for i in 0..rest.len() {
+                if (rest.byte(i) == '/') {
+                    slash_opt = .Some(i)
+                    break
+                }
+            }
+            let entry = if slash_opt is .Some(idx) {
+                rest[0..idx].clone()
+            } else {
+                rest.clone()
+            }
+            if (entry.len() > 0 && seen.insert(entry.clone())) {
+                entries.push(entry)
+            }
+        }
+    }
+
+    entries.sort_by { a, b => compare_str_asc(a, b) }
+    entries
+}
+
+pub fn Vfs.to_json(v: Vfs) -> str {
+    let fkeys = v.files.keys_view()
+    let sorted: Vec<str> = []
+    for k in fkeys {
+        sorted.push(k.clone())
+    }
+    sorted.sort_by { a, b => compare_str_asc(a, b) }
+    let parts: Vec<str> = []
+    for k in sorted {
+        if v.files.get_view(k) is .Some(content) {
+            let ek = std.json.encode(k)
+            let ev = std.json.encode(content)
+            parts.push("$ek:$ev")
+        }
+    }
+    let inner = std.text.join(parts, ",")
+    "{$inner}"
+}

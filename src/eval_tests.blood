@@ -360,11 +360,34 @@ test "eval_ui_widgets_events_and_web_session" {
 }
 
 test "eval_web_sandbox_blocks_file_import_and_step_limit" {
-    let resp_imp = run_web_session("Import \"secret.jvstus\"", [], [], 1)
+    let resp_imp = run_web_session("Import \"/etc/passwd\"", [], [], 1)
     assert resp_imp.contains("\"ok\":false")
-    assert resp_imp.contains("disabled in web sandbox")
+    assert resp_imp.contains("file not found '/etc/passwd'")
+
+    let resp_vfs_imp = run_web_session("Import \"hello.jvstus\"", [], [], 1)
+    assert resp_vfs_imp.contains("\"ok\":true")
+    assert resp_vfs_imp.contains("Hallo aus /home/jvstus/hello.jvstus!")
 
     let resp = run_web_session("Veganos\nEli x, 1\nEfraumas", [], [], 1)
     assert resp.contains("\"ok\":false")
     assert resp.contains("step limit exceeded")
+}
+
+test "eval_maps_nested_builtins_and_json_objects" {
+    let src = "Import Json\nEli m, {\"a\": 1, \"b\": \"hi\"}\nEli m[\"c\"], 3\nEli m[\"nested\"][\"items\"][23], \"Diamant\"\nBob TypeOf(m), Len(m), Has(m, \"b\"), Has(m, \"z\"), m[\"b\"], m[\"missing\"]\nBob Keys(m), Values(Remove(m, \"nested\"))\nBob m[\"nested\"][\"items\"][23]\nEli dec, JsonDecode(\"{\\\"x\\\":10,\\\"ok\\\":true}\")\nBob dec[\"x\"], dec[\"ok\"], JsonEncode({\"k\": 7})"
+    let out = run_source(src)?
+    assert out[0] == "Map 4 True False hi "
+    assert out[1] == "[a, b, c, nested] [1, hi, 3]"
+    assert out[2] == "Diamant"
+    assert out[3] == "10 True {\"k\":7}"
+}
+
+test "eval_vfs_fs_and_sys_in_web_session" {
+    let src = "Import Fs\nImport Sys\nBob SysOs(), SysVersion(), SysCwd(), SysArgs()\nFsWrite(\"/tmp/test.txt\", \"hi\")\nFsAppend(\"/tmp/test.txt\", \"!\")\nBob FsExists(\"/tmp/test.txt\"), FsRead(\"/tmp/test.txt\"), FsList(\"/tmp\")\nBob FsDelete(\"/tmp/test.txt\"), FsExists(\"/tmp/test.txt\")"
+    let resp = run_web_session_v2(src, [], [], 42, 0, .None, ["arg1", "arg2"])
+    assert resp.contains("\"ok\":true")
+    assert resp.contains("web 0.7.0 /home/jvstus [arg1, arg2]")
+    assert resp.contains("True hi! [test.txt]")
+    assert resp.contains("True False")
+    assert resp.contains("\"/etc/os-release\"")
 }

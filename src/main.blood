@@ -1,6 +1,6 @@
 namespace jvstus
 
-priv const VERSION: str = "jvstus 0.6.0"
+priv const VERSION: str = "jvstus 0.7.0"
 
 priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     let bytes = std.bytes.of_str(s)
@@ -40,11 +40,11 @@ Keywords (Strict PascalCase, Automatic Types):
   NeuerFall <name>[, <param>...] ... Define a function (closed by Efraumas)
   Bait Rage[, <msg>...]              Crash with RuntimeError (exit code 1)
   Peter <Action>[, <expr>...]        Build and run pure-Blood Wayland/Win32 UI
-  Import <Lib> | \"<file.jvstus>\"     Import stdlib (Math/Text/Lists/Random/Time/Color/Hash/Json) or file
+  Import <Lib> | \"<file.jvstus>\"     Import stdlib (Math/Text/Lists/Random/Time/Color/Hash/Json/Fs/Sys) or file
 
 Builtins (Strict PascalCase):
-  Len(x)  Has(list, v)  Find(list, v)  Insert(list, i, v)  Remove(list, i)
-  Pick(a, b)  Int(x)  Str(x)  PeterVal(id)  TypeOf(x)"
+  Len(x)  Has(col, v)  Find(list, v)  Insert(list, i, v)  Remove(col, k)
+  Keys(map)  Values(map)  Pick(a, b)  Int(x)  Str(x)  PeterVal(id)  TypeOf(x)"
     write_stdout_line(help)
 }
 
@@ -68,7 +68,7 @@ priv fn format_runtime_err(source_name: str, e: RuntimeError) -> str {
     }
 }
 
-priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Env, WaylandSys, Win32Sys, std.Unsafe } {
+priv fn run_and_print(src: str, source_name: str, live_stdin: bool, cli_args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Env, WaylandSys, Win32Sys, std.Unsafe } {
     let stmts = parse_program(src) catch {
         ParseError { line, col, message } => {
             let e = ParseError { line: line, col: col, message: message }
@@ -78,6 +78,7 @@ priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs 
     }
     let env = Env.with_seed(std.sys.Clock.now())
     env.now_unix_ns = std.sys.Clock.wall().ns
+    env.cli_args = cli_args.clone()
     if (source_name.len() > 0) {
         let dir = std.path.parent(source_name) catch { NotFound { .. } => "." }
         env.script_dir = dir
@@ -224,7 +225,57 @@ priv fn run_web_json_cli() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
             events.push(WebUiEvent { kind: kind, id: id, str_val: str_val, int_val: int_val })
         }
     }
-    let resp = run_web_session_with_time(code, stdin_lines, events, seed, std.sys.Clock.wall().ns)
+    let cli_args: Vec<str> = []
+    let maybe_args = cur.opt_field("args") catch {
+        std.json.Bad { .. } => .None
+    }
+    if maybe_args is .Some(aarr) {
+        let aarr_cur = aarr
+        loop {
+            let elem = aarr_cur.next_elem() catch {
+                std.json.Bad { .. } => .None
+            }
+            let .Some(item) = elem else {
+                break
+            }
+            let s = item.as_str() catch {
+                std.json.Bad { .. } => ""
+            }
+            cli_args.push(s)
+        }
+    }
+    let vfs_files: Option<Map<str, str>> = .None
+    let maybe_fs = cur.opt_field("fs") catch {
+        std.json.Bad { .. } => .None
+    }
+    if maybe_fs is .Some(fobj) {
+        let k = fobj.kind() catch {
+            std.json.Bad { .. } => .Null
+        }
+        if (k is .Object) {
+            let fmap: Map<str, str> = Map.new()
+            let fcur = fobj
+            loop {
+                let fld_opt = fcur.next_field() catch {
+                    std.json.Bad { .. } => .None
+                }
+                let .Some(fld) = fld_opt else {
+                    break
+                }
+                let k_str = std.text.from_utf8_slice(fld.key_raw) catch {
+                    std.Malformed { .. } => ""
+                }
+                let content = fld.value.as_str() catch {
+                    std.json.Bad { .. } => ""
+                }
+                if (k_str.len() > 0) {
+                    fmap.insert(k_str, content)
+                }
+            }
+            vfs_files = .Some(fmap)
+        }
+    }
+    let resp = run_web_session_v2(code, stdin_lines, events, seed, std.sys.Clock.wall().ns, vfs_files, cli_args)
     write_stdout_line(resp)
     0
 }
@@ -432,14 +483,18 @@ pub fn main() -> u8 {
                     return 1
                 }
             }
-            return run_and_print(src, "", false)
+            return run_and_print(src, "", false, [])
         }
         if (first == "-e") {
             if (args.len() < 2) {
                 std.sys.Stdio.eprintln("error: -e requires a code argument")
                 return 1
             }
-            return run_and_print(args[1], "", true)
+            let extra_args: Vec<str> = []
+            for i in 2..args.len() {
+                extra_args.push(args[i].clone())
+            }
+            return run_and_print(args[1], "", true, extra_args)
         }
         let src = std.sys.Fs.read_text(first) catch {
             std.sys.IoError { .. } => {
@@ -451,6 +506,10 @@ pub fn main() -> u8 {
                 return 1
             }
         }
-        run_and_print(src, first, true)
+        let script_args: Vec<str> = []
+        for i in 1..args.len() {
+            script_args.push(args[i].clone())
+        }
+        run_and_print(src, first, true, script_args)
     }
 }

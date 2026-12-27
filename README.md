@@ -4,9 +4,10 @@
 
 A minimal, line-based esoteric programming language implemented in **Blood 0.0.25** and built inside a reproducible **Vsection** workspace.
 
-## Strict PascalCase Syntax (v0.6)
+## Strict PascalCase Syntax (v0.7)
 
-- **Automatic types:** No manual `: Int` / `: Str` annotations! Every variable, layer slot, and function parameter figures out its own type (`TypeOf(x)` returns `"Str"`, `"Int"`, `"Bool"`, or `"List"`).
+- **Automatic types:** No manual `: Int` / `: Str` annotations! Every variable, layer slot, and function parameter figures out its own type (`TypeOf(x)` returns `"Str"`, `"Int"`, `"Bool"`, `"List"`, or `"Map"`).
+- **First-class Maps:** `{}` and `{"k": v}` literals with `m["k"]` read/write (`Eli m["a"]["b"], 1`, auto-promoting empty intermediate slots to `Map` or `List`), plus `Len(m)`, `Has(m, k)`, `Remove(m, k)`, `Keys(m)`, `Values(m)`.
 - **Strict PascalCase** for all 13 keywords, booleans, `Bait` kinds, `Peter` subcommands, builtins, and standard libraries. Lowercase forms are rejected with `ParseError`/`RuntimeError`.
 - One statement per line (`\n` or `\r\n`). Blank lines and full-line comments starting with `#` or `//` are ignored.
 - Space separates the command from its arguments; commas separate multiple arguments (commas inside quotes, parentheses, or brackets are preserved).
@@ -41,13 +42,15 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 - **`Time`**: `TimeUnix`, `TimeMillis`, `TimeFormat`
 - **`Color`**: `ColorRgb`, `ColorMix`, `ColorInvert`, `ColorRandom`
 - **`Hash`**: `HashFnv`, `HashHex`, `HashRot13`, `HashBase64Encode`, `HashBase64Decode`
-- **`Json`**: `JsonEncode`, `JsonDecode`
+- **`Json`**: `JsonEncode`, `JsonDecode` (including JSON objects `<->` `Map`)
+- **`Fs`**: `FsRead`, `FsWrite`, `FsAppend`, `FsExists`, `FsList`, `FsDelete`, `FsMkdir` (real host FS on CLI; sandboxed 64-file / 64 KiB Virtual Linux FS in `--web-json`!)
+- **`Sys`**: `SysArgs`, `SysOs`, `SysVersion`, `SysCwd`
 
 ### Lists, 1-Based Layers & Builtins
 
 - Lists use `[...]` literals (`Eli regal, []`, `Eli xs, [10, 20, 30]`).
 - Indexing is **1-based** like Scratch (`regal[23]`, `welt[23][4]`, `"Äpfel"[1]`): unwritten slots return `""`, indexes `< 1` fail, and writes auto-grow up to `100_000` (auto-promoting empty intermediate slots to nested lists).
-- Builtin reporters (shadowable by `NeuerFall`): `Len(x)`, `Has(list, v)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(list, i)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `PeterVal(id)`, `TypeOf(x)`.
+- Builtin reporters (shadowable by `NeuerFall`): `Len(x)`, `Has(col, v)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(col, key_or_i)`, `Keys(map)`, `Values(map)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `PeterVal(id)`, `TypeOf(x)`.
 
 ### Native UI (`Peter`) Actions (Pure Blood + Wayland / Win32)
 
@@ -63,7 +66,8 @@ Examples:
 - [examples/countdown.jvstus](examples/countdown.jvstus) — `Mas`, `Veg`, `Prod`, `Fall`, `Veganos`, and `Efraumas`.
 - [examples/layers.jvstus](examples/layers.jvstus) — lists, 1-based layers/columns (`regal[23]`, `welt[23][4]`), and Scratch builtins.
 - [examples/ui_demo.jvstus](examples/ui_demo.jvstus) — interactive native UI + canvas stage demo.
-- [examples/stdlib.jvstus](examples/stdlib.jvstus) — all 8 standard libraries via `Import`.
+- [examples/stdlib.jvstus](examples/stdlib.jvstus) — all standard libraries via `Import`.
+- [examples/selfhost_mini.jvstus](examples/selfhost_mini.jvstus) — compact mini `jvstus`-in-`jvstus` interpreter using `Map`, `Fs`, `Text`, and `Sys`.
 
 ## Arch Linux (AUR)
 

@@ -1,0 +1,55 @@
+#!/usr/bin/env jvstus
+# Mini jvstus-in-jvstus self-hosting interpreter (v0.7.0)
+Import Fs
+Import Text
+Import Sys
+
+Eli Args, SysArgs()
+Eli Target, "/home/jvstus/hello.jvstus"
+Fall Len(Args), >=, 1
+  Eli Target, Args[1]
+Efraumas
+
+Bob "Running mini-jvstus on:", Target, "OS:", SysOs(), "v", SysVersion()
+Eli Src, FsRead(Target)
+Eli Lines, TextSplit(Src, "\n")
+Eli Vars, {}
+
+NeuerFall Resolve, Token, Vars
+  Eli T, TextTrim(Token)
+  Fall TextStartsWith(T, "\""), ==, True
+    Eli Out, TextReplace(T, "\"", "")
+    Veg Out
+  Efraumas
+  Fall Has(Vars, T), ==, True
+    Veg Vars[T]
+  Efraumas
+  Veg Int(T)
+Efraumas
+
+Eli I, 1
+Veganos I, <=, Len(Lines)
+  Eli Raw, TextTrim(Lines[I])
+  Mas I, 1
+  Fall TextStartsWith(Raw, "Bob "), ==, True
+    Eli Arg, TextReplace(Raw, "Bob ", "")
+    Bob Resolve(Arg, Vars)
+  Efraumas
+  Fall TextStartsWith(Raw, "Eli "), ==, True
+    Eli Body, TextReplace(Raw, "Eli ", "")
+    Eli Parts, TextSplit(Body, ",")
+    Eli Name, TextTrim(Parts[1])
+    Eli Val, Resolve(Parts[2], Vars)
+    Eli Vars[Name], Val
+  Efraumas
+  Fall TextStartsWith(Raw, "Mas "), ==, True
+    Eli Body, TextReplace(Raw, "Mas ", "")
+    Eli Parts, TextSplit(Body, ",")
+    Eli Name, TextTrim(Parts[1])
+    Eli Rhs, Resolve(Parts[2], Vars)
+    Eli Cur, Vars[Name]
+    Mas Cur, Rhs
+    Eli Vars[Name], Cur
+  Efraumas
+Efraumas
+Veg 0
