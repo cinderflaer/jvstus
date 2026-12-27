@@ -3,7 +3,6 @@ namespace jvstus
 priv struct EliTarget {
     name: str
     indices: Vec<Expr>
-    typ: Option<TypeTag>
 }
 
 priv struct CallParts {
@@ -22,7 +21,7 @@ priv struct BlockFrame {
     kind: BlockKind
     cond: Cond
     fn_name: str
-    fn_params: Vec<FnParam>
+    fn_params: Vec<str>
     line: u64
     col: u64
     body: Vec<Stmt>
@@ -40,30 +39,8 @@ priv fn is_keyword(s: str) -> bool {
         s == "Tom" ||
         s == "NeuerFall" ||
         s == "Bait" ||
-        s == "Peter"
-}
-
-priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseError } {
-    if (s == "Str") {
-        return .Str
-    }
-    if (s == "Int") {
-        return .Int
-    }
-    if (s == "Bool") {
-        return .Bool
-    }
-    if (s == "List") {
-        return .List
-    }
-    if (s == "Any") {
-        return .Any
-    }
-    fail ParseError {
-        line: line_no,
-        col: col,
-        message: "unknown type '$s' (expected Str, Int, Bool, List, or Any)",
-    }
+        s == "Peter" ||
+        s == "Import"
 }
 
 priv fn parse_cmp_op(s: str, line_no: u64, col: u64) -> CmpOp fails { ParseError } {
@@ -410,7 +387,7 @@ priv fn parse_index_target(raw: str, line_no: u64, col: u64) -> EliTarget fails 
                 message: "invalid variable name '$raw'",
             }
         }
-        return EliTarget { name: raw.clone(), indices: [], typ: .None }
+        return EliTarget { name: raw.clone(), indices: [] }
     }
     let name_span = trim_span(raw, 0, first_br)
     let name = copy_slice(raw, name_span.start, name_span.end)
@@ -444,7 +421,7 @@ priv fn parse_index_target(raw: str, line_no: u64, col: u64) -> EliTarget fails 
         indices.push(parse_expr(idx_str, line_no, col + idx_span.start)?)
         pos = skip_ws(raw, close + 1)
     }
-    EliTarget { name: name, indices: indices, typ: .None }
+    EliTarget { name: name, indices: indices }
 }
 
 priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { ParseError } {
@@ -452,7 +429,7 @@ priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { 
         fail ParseError {
             line: line_no,
             col: col,
-            message: "expected variable name in eli",
+            message: "expected variable name in Eli",
         }
     }
     let colon_pos = find_top_colon(raw)
@@ -461,20 +438,11 @@ priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { 
             parse_index_target(raw, line_no, col)?
         }
         .Some(pos) => {
-            let lhs_span = trim_span(raw, 0, pos)
-            let lhs = copy_slice(raw, lhs_span.start, lhs_span.end)
-            let target = parse_index_target(lhs, line_no, col + lhs_span.start)?
-            let typ_span = trim_span(raw, pos + 1, raw.len())
-            if (typ_span.start >= typ_span.end) {
-                fail ParseError {
-                    line: line_no,
-                    col: col + pos + 1,
-                    message: "missing type annotation after ':'",
-                }
+            fail ParseError {
+                line: line_no,
+                col: col + pos,
+                message: "manual type annotations are not used — types are automatic (remove ': ...')",
             }
-            let typ_str = copy_slice(raw, typ_span.start, typ_span.end)
-            let typ = parse_type_tag(typ_str, line_no, col + typ_span.start)?
-            EliTarget { name: target.name, indices: target.indices, typ: .Some(typ) }
         }
     }
 }
@@ -700,6 +668,60 @@ priv fn parse_ui(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
     .Ui { action: action, args: args, line: line_no }
 }
 
+priv fn parse_import(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "Import requires a library name or quoted file path",
+        }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    if (raw_args.len() != 1) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "Import accepts exactly 1 argument (got ${raw_args.len()})",
+        }
+    }
+    let arg = raw_args[0].text
+    let col = raw_args[0].col
+    if (arg.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: col,
+            message: "Import requires a library name or quoted file path",
+        }
+    }
+    let first = arg.byte(0)
+    if (first == '"' || first == '\'') {
+        let path = unescape_string(arg, first, line_no, col)?
+        if (path.is_empty()) {
+            fail ParseError {
+                line: line_no,
+                col: col,
+                message: "Import file path cannot be empty",
+            }
+        }
+        return .Import { name: path, is_file: true, line: line_no }
+    }
+    if (!is_valid_ident(arg)) {
+        fail ParseError {
+            line: line_no,
+            col: col,
+            message: "invalid library name '$arg' in Import",
+        }
+    }
+    if (is_keyword(arg)) {
+        fail ParseError {
+            line: line_no,
+            col: col,
+            message: "cannot import keyword '$arg'",
+        }
+    }
+    .Import { name: arg.clone(), is_file: false, line: line_no }
+}
+
 priv fn parse_neuerfall_header(cl: CommandLine, line_no: u64) -> BlockFrame fails { ParseError } {
     if (cl.rest.is_empty()) {
         fail ParseError {
@@ -724,7 +746,7 @@ priv fn parse_neuerfall_header(cl: CommandLine, line_no: u64) -> BlockFrame fail
             message: "function name '$name' cannot be a keyword",
         }
     }
-    let params: Vec<FnParam> = []
+    let params: Vec<str> = []
     let seen: Set<str> = Set.new()
     for i in 1..raw_args.len() {
         let target = parse_eli_target(raw_args[i].text, line_no, raw_args[i].col)?
@@ -743,7 +765,7 @@ priv fn parse_neuerfall_header(cl: CommandLine, line_no: u64) -> BlockFrame fail
             }
         }
         let _ = seen.insert(target.name.clone())
-        params.push(FnParam { name: target.name, typ: target.typ })
+        params.push(target.name)
     }
     BlockFrame {
         kind: .Neuerfall,
@@ -831,7 +853,7 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
             fail ParseError {
                 line: line_no,
                 col: cl.cmd_col,
-                message: "Eli requires 2 arguments: <name>[: <type>], <value>",
+                message: "Eli requires 2 arguments: <name>, <value>",
             }
         }
         let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
@@ -848,14 +870,12 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
             return .Some(.EliIndex {
                 name: target.name,
                 indices: target.indices,
-                typ: target.typ,
                 value: val,
                 line: line_no,
             })
         }
         return .Some(.Eli {
             name: target.name,
-            typ: target.typ,
             value: val,
             line: line_no,
         })
@@ -874,6 +894,9 @@ priv fn parse_line_with_fns(src: str, line_no: u64, known_fns: Set<str>) -> Opti
     }
     if (cl.cmd == "Peter") {
         return .Some(parse_ui(cl, line_no)?)
+    }
+    if (cl.cmd == "Import") {
+        return .Some(parse_import(cl, line_no)?)
     }
     if (cl.cmd == "Fall" || cl.cmd == "Veganos" || cl.cmd == "NeuerFall" || cl.cmd == "Efraumas") {
         fail ParseError {

@@ -1,11 +1,6 @@
 namespace jvstus
 
-test "type_tag_name_and_error_format" {
-    assert TypeTag.name(.Str) == "Str"
-    assert TypeTag.name(.Int) == "Int"
-    assert TypeTag.name(.Bool) == "Bool"
-    assert TypeTag.name(.List) == "List"
-    assert TypeTag.name(.Any) == "Any"
+test "error_format" {
     let e = ParseError { line: 3, col: 5, message: "bad token" }
     assert e.format() == "parse error at line 3:5: bad token"
 }
@@ -40,21 +35,56 @@ test "string_escapes" {
     assert s2 == .Some(.Bob { args: [.StrLit("it's\nfine\\ok")], line: 2 })
 }
 
-test "eli_typed_and_untyped" {
-    let s1 = parse_line("Eli gruss: Str, \"hallo\"", 1)?
-    assert s1 == .Some(.Eli { name: "gruss", typ: .Some(.Str), value: .StrLit("hallo"), line: 1 })
+test "eli_dynamic_variables" {
+    let s1 = parse_line("Eli gruss, \"hallo\"", 1)?
+    assert s1 == .Some(.Eli { name: "gruss", value: .StrLit("hallo"), line: 1 })
 
-    let s2 = parse_line("Eli gruss, \"hallo\"", 2)?
-    assert s2 == .Some(.Eli { name: "gruss", typ: .None, value: .StrLit("hallo"), line: 2 })
+    let s2 = parse_line("Eli count, 42", 2)?
+    assert s2 == .Some(.Eli { name: "count", value: .IntLit(42), line: 2 })
 
-    let s3 = parse_line("Eli count : Int , 42", 3)?
-    assert s3 == .Some(.Eli { name: "count", typ: .Some(.Int), value: .IntLit(42), line: 3 })
+    let s3 = parse_line("Eli flag, True", 3)?
+    assert s3 == .Some(.Eli { name: "flag", value: .BoolLit(true), line: 3 })
 
-    let s4 = parse_line("Eli flag:Bool,True", 4)?
-    assert s4 == .Some(.Eli { name: "flag", typ: .Some(.Bool), value: .BoolLit(true), line: 4 })
+    let s4 = parse_line("Eli x, other_var", 4)?
+    assert s4 == .Some(.Eli { name: "x", value: .Var("other_var"), line: 4 })
+}
 
-    let s5 = parse_line("Eli x: Any, other_var", 5)?
-    assert s5 == .Some(.Eli { name: "x", typ: .Some(.Any), value: .Var("other_var"), line: 5 })
+test "manual_type_annotations_rejected" {
+    let cases = [
+        "Eli x: Int, 1",
+        "Eli x: Str, \"a\"",
+        "Eli x: Bool, True",
+        "Eli x: List, []",
+        "Eli x: Any, 1",
+        "Eli regal[1]: Str, \"a\"",
+        "Eli x:, \"a\"",
+    ]
+    for src in cases {
+        let got_msg = ""
+        let _ = parse_line(src, 1) catch {
+            ParseError { message, .. } => {
+                got_msg = message
+                .None
+            }
+        }
+        assert got_msg.contains("types are automatic")
+    }
+    let fn_msg = ""
+    let _ = parse_program("NeuerFall f, x: Int\nVeg x\nEfraumas") catch {
+        ParseError { message, .. } => {
+            fn_msg = message
+            let empty: Vec<Stmt> = []
+            empty
+        }
+    }
+    assert fn_msg.contains("types are automatic")
+}
+
+test "import_library_and_file" {
+    assert parse_line("Import Math", 1)? == .Some(.Import { name: "Math", is_file: false, line: 1 })
+    assert parse_line("Import Json", 2)? == .Some(.Import { name: "Json", is_file: false, line: 2 })
+    assert parse_line("Import \"helper.jvstus\"", 3)? == .Some(.Import { name: "helper.jvstus", is_file: true, line: 3 })
+    assert parse_line("Import 'sub/lib.jvstus'", 4)? == .Some(.Import { name: "sub/lib.jvstus", is_file: true, line: 4 })
 }
 
 test "mas_prod_desugaring_and_veg_return" {
@@ -89,16 +119,16 @@ test "tom_one_and_two_args" {
 }
 
 test "parse_program_crlf_and_lines" {
-    let src = "# header\r\nEli name: Str, \"Welt\"\r\n\r\n// print it\r\nBob \"Hallo\", name\r\n"
+    let src = "# header\r\nEli name, \"Welt\"\r\n\r\n// print it\r\nBob \"Hallo\", name\r\n"
     let stmts = parse_program(src)?
     assert stmts.len() == 2
-    assert stmts[0] == .Eli { name: "name", typ: .Some(.Str), value: .StrLit("Welt"), line: 2 }
+    assert stmts[0] == .Eli { name: "name", value: .StrLit("Welt"), line: 2 }
     assert stmts[1] == .Bob { args: [.StrLit("Hallo"), .Var("name")], line: 5 }
 }
 
 test "parse_program_nested_fall_and_veganos" {
     let src = """
-Eli n: Int, 3
+Eli n, 3
 Veganos n, >, 0
     Fall n, ==, 2
         Bob "two"
@@ -108,7 +138,7 @@ Efraumas
 """
     let stmts = parse_program(src)?
     assert stmts.len() == 2
-    assert stmts[0] == .Eli { name: "n", typ: .Some(.Int), value: .IntLit(3), line: 1 }
+    assert stmts[0] == .Eli { name: "n", value: .IntLit(3), line: 1 }
     assert stmts[1] == .Veganos {
         cond: .Compare { left: .Var("n"), op: .Gt, right: .IntLit(0) },
         body: [
@@ -161,7 +191,7 @@ test "block_depth_delta_values" {
     assert block_depth_delta("Bob \"hi\"") == 0
     assert block_depth_delta("Fall True") == 1
     assert block_depth_delta("  Veganos n, >, 0") == 1
-    assert block_depth_delta("NeuerFall greet, name: Str") == 1
+    assert block_depth_delta("NeuerFall greet, name") == 1
     assert block_depth_delta("Efraumas") == -1
     assert block_depth_delta("  Efraumas  ") == -1
     assert block_depth_delta("fall True") == 0
@@ -174,7 +204,7 @@ test "neuerfall_and_calls" {
 Bob add(1, 2)
 add(3, 4)
 add 5, 6
-NeuerFall add, a: Int, b
+NeuerFall add, a, b
     Mas r, a, b
     Veg r
 Efraumas
@@ -189,10 +219,7 @@ Efraumas
     assert stmts[2] == .Call { name: "add", args: [.IntLit(5), .IntLit(6)], line: 3 }
     assert stmts[3] == .Neuerfall {
         name: "add",
-        params: [
-            FnParam { name: "a", typ: .Some(.Int) },
-            FnParam { name: "b", typ: .None },
-        ],
+        params: ["a", "b"],
         body: [
             .Mas { target: "r", left: .Var("a"), right: .Var("b"), line: 5 },
             .Veg { value: .Some(.Var("r")), line: 6 },
@@ -231,13 +258,12 @@ Efraumas
 }
 
 test "list_literals_and_indexing" {
-    let e1 = parse_line("Eli regal: List, []", 1)?
-    assert e1 == .Some(.Eli { name: "regal", typ: .Some(.List), value: .ListLit([]), line: 1 })
+    let e1 = parse_line("Eli regal, []", 1)?
+    assert e1 == .Some(.Eli { name: "regal", value: .ListLit([]), line: 1 })
 
     let e2 = parse_line("Eli z, [1, \"a\", [2]]", 2)?
     assert e2 == .Some(.Eli {
         name: "z",
-        typ: .None,
         value: .ListLit([.IntLit(1), .StrLit("a"), .ListLit([.IntLit(2)])]),
         line: 2,
     })
@@ -246,16 +272,14 @@ test "list_literals_and_indexing" {
     assert w1 == .Some(.EliIndex {
         name: "regal",
         indices: [.IntLit(23)],
-        typ: .None,
         value: .StrLit("x"),
         line: 3,
     })
 
-    let w2 = parse_line("Eli welt[23][4]: Str, \"y\"", 4)?
+    let w2 = parse_line("Eli welt[23][4], \"y\"", 4)?
     assert w2 == .Some(.EliIndex {
         name: "welt",
         indices: [.IntLit(23), .IntLit(4)],
-        typ: .Some(.Str),
         value: .StrLit("y"),
         line: 4,
     })
@@ -264,7 +288,6 @@ test "list_literals_and_indexing" {
     assert w3 == .Some(.EliIndex {
         name: "welt",
         indices: [.Call { name: "Pick", args: [.IntLit(1), .IntLit(3)] }, .Var("i")],
-        typ: .None,
         value: .StrLit("z"),
         line: 5,
     })
@@ -331,10 +354,10 @@ test "ui_all_actions" {
 
 test "neuerfall_space_comma_call_with_parens_in_args" {
     let src = """
-NeuerFall greet, msg: Str
+NeuerFall greet, msg
     Bob msg
 Efraumas
-NeuerFall inc, x: Int
+NeuerFall inc, x
     Mas x, 1
     Veg x
 Efraumas
@@ -364,11 +387,10 @@ test "parse_errors" {
         "Bob \"hi\" extra",
         "Eli x",
         "Eli x, 1, 2",
-        "Eli 123: Str, \"a\"",
+        "Eli 123, \"a\"",
+        "Eli x: Int, 1",
         "Eli x: foo, \"a\"",
-        "Eli x: str, \"a\"",
         "Eli x:, \"a\"",
-        "Eli x: Str, ",
         "foo \"bar\"",
         "Bob -",
         "Bob 999999999999999999999999",
@@ -389,12 +411,11 @@ test "parse_errors" {
         "Bob a[]",
         "Eli regal[], \"x\"",
         "Eli 123[1], \"x\"",
-        "Eli a[1]: foo, \"x\"",
+        "Eli a[1]: Str, \"x\"",
         "Bait",
         "Bait foo",
         "Bait rage",
         "Bait Rage, ",
-        "NeuerFall Bait\nVeg\nEfraumas",
         "Peter",
         "Peter unknown",
         "Peter window, \"t\", 320, 240",
@@ -402,7 +423,12 @@ test "parse_errors" {
         "Peter Show, 1",
         "Peter Close, \"x\"",
         "Peter Text, ",
-        "NeuerFall Peter\nVeg\nEfraumas",
+        "Import",
+        "Import Math, Text",
+        "Import \"\"",
+        "Import 123",
+        "Import Bob",
+        "import Math",
         "Ui Window, \"t\", 320, 240",
         "peter Show",
         "bob \"nope\"",
@@ -441,6 +467,9 @@ test "parse_program_block_errors" {
         "Fall\nBob \"empty\"\nEfraumas",
         "NeuerFall\nVeg\nEfraumas",
         "NeuerFall Bob\nVeg\nEfraumas",
+        "NeuerFall Bait\nVeg\nEfraumas",
+        "NeuerFall Peter\nVeg\nEfraumas",
+        "NeuerFall Import\nVeg\nEfraumas",
         "NeuerFall f, x, x\nVeg\nEfraumas",
         "NeuerFall f\nBob \"unclosed\"",
         "Bob add(1, 2",

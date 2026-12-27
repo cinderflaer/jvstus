@@ -1,15 +1,6 @@
 namespace jvstus
 
 @derive(Copy, Eq)
-pub enum TypeTag {
-    Str
-    Int
-    Bool
-    List
-    Any
-}
-
-@derive(Copy, Eq)
 pub enum CmpOp {
     Eq
     Ne
@@ -47,12 +38,6 @@ pub enum UiAction {
 }
 
 @derive(Eq)
-pub struct FnParam {
-    pub name: str
-    pub typ: Option<TypeTag>
-}
-
-@derive(Eq)
 pub enum Expr {
     StrLit(str)
     IntLit(i64)
@@ -72,18 +57,19 @@ pub enum Cond {
 @derive(Eq)
 pub enum Stmt {
     Bob { args: Vec<Expr>, line: u64 }
-    Eli { name: str, typ: Option<TypeTag>, value: Expr, line: u64 }
-    EliIndex { name: str, indices: Vec<Expr>, typ: Option<TypeTag>, value: Expr, line: u64 }
+    Eli { name: str, value: Expr, line: u64 }
+    EliIndex { name: str, indices: Vec<Expr>, value: Expr, line: u64 }
     Mas { target: str, left: Expr, right: Expr, line: u64 }
     Veg { value: Option<Expr>, line: u64 }
     Prod { target: str, left: Expr, right: Expr, line: u64 }
     Tom { target: str, prompt: Option<Expr>, line: u64 }
     Fall { cond: Cond, body: Vec<Stmt>, line: u64 }
     Veganos { cond: Cond, body: Vec<Stmt>, line: u64 }
-    Neuerfall { name: str, params: Vec<FnParam>, body: Vec<Stmt>, line: u64 }
+    Neuerfall { name: str, params: Vec<str>, body: Vec<Stmt>, line: u64 }
     Call { name: str, args: Vec<Expr>, line: u64 }
     Bait { kind: BaitKind, args: Vec<Expr>, line: u64 }
     Ui { action: UiAction, args: Vec<Expr>, line: u64 }
+    Import { name: str, is_file: bool, line: u64 }
 }
 
 @derive(Eq)
@@ -91,16 +77,6 @@ pub struct ParseError {
     pub line: u64
     pub col: u64
     pub message: str
-}
-
-pub fn TypeTag.name(t: TypeTag) -> str {
-    match t {
-        .Str => "Str"
-        .Int => "Int"
-        .Bool => "Bool"
-        .List => "List"
-        .Any => "Any"
-    }
 }
 
 pub fn ParseError.format(e: ParseError) -> str {
