@@ -52,12 +52,112 @@ test "eli_typed_and_untyped" {
     assert s5 == .Some(.Eli { name: "x", typ: .Some(.Any), value: .Var("other_var"), line: 5 })
 }
 
+test "mas_prod_desugaring_and_veg_return" {
+    let m2 = parse_line("mas x, 5", 1)?
+    assert m2 == .Some(.Mas { target: "x", left: .Var("x"), right: .IntLit(5), line: 1 })
+
+    let m3 = parse_line("mas dst, a, \"!\"", 2)?
+    assert m3 == .Some(.Mas { target: "dst", left: .Var("a"), right: .StrLit("!"), line: 2 })
+
+    let v0 = parse_line("veg", 3)?
+    assert v0 == .Some(.Veg { value: .None, line: 3 })
+
+    let v1 = parse_line("veg 42", 4)?
+    assert v1 == .Some(.Veg { value: .Some(.IntLit(42)), line: 4 })
+
+    let v2 = parse_line("veg result", 5)?
+    assert v2 == .Some(.Veg { value: .Some(.Var("result")), line: 5 })
+
+    let p2 = parse_line("prod total, 2", 6)?
+    assert p2 == .Some(.Prod { target: "total", left: .Var("total"), right: .IntLit(2), line: 6 })
+
+    let p3 = parse_line("prod area, w, h", 7)?
+    assert p3 == .Some(.Prod { target: "area", left: .Var("w"), right: .Var("h"), line: 7 })
+}
+
+test "tom_one_and_two_args" {
+    let t1 = parse_line("tom name", 1)?
+    assert t1 == .Some(.Tom { target: "name", prompt: .None, line: 1 })
+
+    let t2 = parse_line("tom age, \"Alter: \"", 2)?
+    assert t2 == .Some(.Tom { target: "age", prompt: .Some(.StrLit("Alter: ")), line: 2 })
+}
+
 test "parse_program_crlf_and_lines" {
     let src = "# header\r\neli name: str, \"Welt\"\r\n\r\n// print it\r\nbob \"Hallo\", name\r\n"
     let stmts = parse_program(src)?
     assert stmts.len() == 2
     assert stmts[0] == .Eli { name: "name", typ: .Some(.Str), value: .StrLit("Welt"), line: 2 }
     assert stmts[1] == .Bob { args: [.StrLit("Hallo"), .Var("name")], line: 5 }
+}
+
+test "parse_program_nested_fall_and_veganos" {
+    let src = """
+eli n: int, 3
+veganos n, >, 0
+    fall n, ==, 2
+        bob "two"
+    efraumas
+    veg
+efraumas
+"""
+    let stmts = parse_program(src)?
+    assert stmts.len() == 2
+    assert stmts[0] == .Eli { name: "n", typ: .Some(.Int), value: .IntLit(3), line: 1 }
+    assert stmts[1] == .Veganos {
+        cond: .Compare { left: .Var("n"), op: .Gt, right: .IntLit(0) },
+        body: [
+            .Fall {
+                cond: .Compare { left: .Var("n"), op: .Eq, right: .IntLit(2) },
+                body: [.Bob { args: [.StrLit("two")], line: 4 }],
+                line: 3,
+            },
+            .Veg { value: .None, line: 6 },
+        ],
+        line: 2,
+    }
+}
+
+test "parse_program_all_cmp_ops_and_value_cond" {
+    let src = """
+fall flag
+    bob "a"
+efraumas
+veganos 3
+    bob "b"
+efraumas
+fall a, !=, b
+    bob "c"
+efraumas
+fall a, <, b
+    bob "d"
+efraumas
+fall a, <=, b
+    bob "e"
+efraumas
+fall a, >=, b
+    bob "f"
+efraumas
+"""
+    let stmts = parse_program(src)?
+    assert stmts.len() == 6
+    assert stmts[0] is .Fall { cond: .Value(.Var("flag")), .. }
+    assert stmts[1] is .Veganos { cond: .Value(.IntLit(3)), .. }
+    assert stmts[2] is .Fall { cond: .Compare { op: .Ne, .. }, .. }
+    assert stmts[3] is .Fall { cond: .Compare { op: .Lt, .. }, .. }
+    assert stmts[4] is .Fall { cond: .Compare { op: .Le, .. }, .. }
+    assert stmts[5] is .Fall { cond: .Compare { op: .Ge, .. }, .. }
+}
+
+test "block_depth_delta_values" {
+    assert block_depth_delta("") == 0
+    assert block_depth_delta("  # fall") == 0
+    assert block_depth_delta("  // efraumas") == 0
+    assert block_depth_delta("bob \"hi\"") == 0
+    assert block_depth_delta("fall true") == 1
+    assert block_depth_delta("  veganos n, >, 0") == 1
+    assert block_depth_delta("efraumas") == -1
+    assert block_depth_delta("  efraumas  ") == -1
 }
 
 test "parse_errors" {
@@ -77,6 +177,17 @@ test "parse_errors" {
         "foo \"bar\"",
         "bob -",
         "bob 999999999999999999999999",
+        "mas x",
+        "mas x, 1, 2, 3",
+        "mas 1, 2",
+        "veg 1, 2",
+        "prod a, 1, 2, 3",
+        "tom",
+        "tom 123",
+        "tom a, \"p\", \"extra\"",
+        "fall true",
+        "veganos 3",
+        "efraumas",
     ]
     for src in cases {
         let failed = false
@@ -84,6 +195,29 @@ test "parse_errors" {
             ParseError { .. } => {
                 failed = true
                 .None
+            }
+        }
+        assert failed
+    }
+}
+
+test "parse_program_block_errors" {
+    let cases = [
+        "efraumas",
+        "fall true\nefraumas extra",
+        "fall true\nbob \"unclosed\"",
+        "veganos 3\nbob \"unclosed\"",
+        "fall a, ===, b\nbob \"bad\"\nefraumas",
+        "fall a, b\nbob \"two\"\nefraumas",
+        "fall\nbob \"empty\"\nefraumas",
+    ]
+    for src in cases {
+        let failed = false
+        let _ = parse_program(src) catch {
+            ParseError { .. } => {
+                failed = true
+                let empty: Vec<Stmt> = []
+                empty
             }
         }
         assert failed

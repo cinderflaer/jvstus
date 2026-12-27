@@ -5,6 +5,14 @@ priv struct EliTarget {
     typ: Option<TypeTag>
 }
 
+priv struct BlockFrame {
+    is_loop: bool
+    cond: Cond
+    line: u64
+    col: u64
+    body: Vec<Stmt>
+}
+
 priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseError } {
     if (s == "str") {
         return .Str
@@ -22,6 +30,32 @@ priv fn parse_type_tag(s: str, line_no: u64, col: u64) -> TypeTag fails { ParseE
         line: line_no,
         col: col,
         message: "unknown type '$s' (expected str, int, bool, or any)",
+    }
+}
+
+priv fn parse_cmp_op(s: str, line_no: u64, col: u64) -> CmpOp fails { ParseError } {
+    if (s == "==") {
+        return .Eq
+    }
+    if (s == "!=") {
+        return .Ne
+    }
+    if (s == "<") {
+        return .Lt
+    }
+    if (s == "<=") {
+        return .Le
+    }
+    if (s == ">") {
+        return .Gt
+    }
+    if (s == ">=") {
+        return .Ge
+    }
+    fail ParseError {
+        line: line_no,
+        col: col,
+        message: "unknown comparison operator '$s' (expected ==, !=, <, <=, >, or >=)",
     }
 }
 
@@ -139,6 +173,148 @@ priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { 
     }
 }
 
+priv fn parse_cond(cl: CommandLine, line_no: u64) -> Cond fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "${cl.cmd} requires a condition",
+        }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    if (raw_args.len() == 1) {
+        let e = parse_expr(raw_args[0].text, line_no, raw_args[0].col)?
+        return .Value(e)
+    }
+    if (raw_args.len() == 3) {
+        let left = parse_expr(raw_args[0].text, line_no, raw_args[0].col)?
+        let op = parse_cmp_op(raw_args[1].text, line_no, raw_args[1].col)?
+        let right = parse_expr(raw_args[2].text, line_no, raw_args[2].col)?
+        return .Compare { left: left, op: op, right: right }
+    }
+    fail ParseError {
+        line: line_no,
+        col: cl.cmd_col,
+        message: "${cl.cmd} condition requires 1 or 3 arguments (got ${raw_args.len()})",
+    }
+}
+
+priv fn parse_arith(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "${cl.cmd} requires 2 or 3 arguments",
+        }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    if (raw_args.len() != 2 && raw_args.len() != 3) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "${cl.cmd} requires 2 or 3 arguments (got ${raw_args.len()})",
+        }
+    }
+    let target = raw_args[0].text.clone()
+    if (!is_valid_ident(target)) {
+        fail ParseError {
+            line: line_no,
+            col: raw_args[0].col,
+            message: "invalid variable name '$target'",
+        }
+    }
+    let left: Expr = if (raw_args.len() == 2) {
+        .Var(target.clone())
+    } else {
+        parse_expr(raw_args[1].text, line_no, raw_args[1].col)?
+    }
+    let right_idx: u64 = if (raw_args.len() == 2) { 1 } else { 2 }
+    let right = parse_expr(raw_args[right_idx].text, line_no, raw_args[right_idx].col)?
+    if (cl.cmd == "mas") {
+        return .Mas { target: target, left: left, right: right, line: line_no }
+    }
+    .Prod { target: target, left: left, right: right, line: line_no }
+}
+
+priv fn parse_veg(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        return .Veg { value: .None, line: line_no }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    if (raw_args.len() != 1) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "veg accepts 0 or 1 argument (got ${raw_args.len()})",
+        }
+    }
+    let expr = parse_expr(raw_args[0].text, line_no, raw_args[0].col)?
+    .Veg { value: .Some(expr), line: line_no }
+}
+
+priv fn parse_tom(cl: CommandLine, line_no: u64) -> Stmt fails { ParseError } {
+    if (cl.rest.is_empty()) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "tom requires 1 or 2 arguments: <name>[, <prompt>]",
+        }
+    }
+    let raw_args = split_comma_args(cl.rest, cl.rest_col, line_no)?
+    if (raw_args.len() != 1 && raw_args.len() != 2) {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "tom requires 1 or 2 arguments (got ${raw_args.len()})",
+        }
+    }
+    let target = raw_args[0].text.clone()
+    if (!is_valid_ident(target)) {
+        fail ParseError {
+            line: line_no,
+            col: raw_args[0].col,
+            message: "invalid variable name '$target'",
+        }
+    }
+    let prompt: Option<Expr> = if (raw_args.len() == 2) {
+        .Some(parse_expr(raw_args[1].text, line_no, raw_args[1].col)?)
+    } else {
+        .None
+    }
+    .Tom { target: target, prompt: prompt, line: line_no }
+}
+
+priv fn push_stmt(mut root: Vec<Stmt>, mut stack: Vec<BlockFrame>, move stmt: Stmt) {
+    if (stack.is_empty()) {
+        root.push(move stmt)
+        return
+    }
+    let frame = stack.pop() catch {
+        NotFound { .. } => {
+            root.push(move stmt)
+            return
+        }
+    }
+    frame.body.push(move stmt)
+    stack.push(move frame)
+}
+
+pub fn block_depth_delta(line: str) -> i64 {
+    if (is_blank_or_comment(line)) {
+        return 0
+    }
+    let .Some(cl) = split_command_and_args(line) else {
+        return 0
+    }
+    if (cl.cmd == "fall" || cl.cmd == "veganos") {
+        return 1
+    }
+    if (cl.cmd == "efraumas") {
+        return -1
+    }
+    0
+}
+
 pub fn parse_line(src: str, line_no: u64) -> Option<Stmt> fails { ParseError } {
     if (is_blank_or_comment(src)) {
         return .None
@@ -193,6 +369,22 @@ pub fn parse_line(src: str, line_no: u64) -> Option<Stmt> fails { ParseError } {
             line: line_no,
         })
     }
+    if (cl.cmd == "mas" || cl.cmd == "prod") {
+        return .Some(parse_arith(cl, line_no)?)
+    }
+    if (cl.cmd == "veg") {
+        return .Some(parse_veg(cl, line_no)?)
+    }
+    if (cl.cmd == "tom") {
+        return .Some(parse_tom(cl, line_no)?)
+    }
+    if (cl.cmd == "fall" || cl.cmd == "veganos" || cl.cmd == "efraumas") {
+        fail ParseError {
+            line: line_no,
+            col: cl.cmd_col,
+            message: "'${cl.cmd}' is only valid inside a multi-line program",
+        }
+    }
     fail ParseError {
         line: line_no,
         col: cl.cmd_col,
@@ -201,13 +393,65 @@ pub fn parse_line(src: str, line_no: u64) -> Option<Stmt> fails { ParseError } {
 }
 
 pub fn parse_program(src: str) -> Vec<Stmt> fails { ParseError } {
-    let stmts: Vec<Stmt> = []
+    let root: Vec<Stmt> = []
+    let stack: Vec<BlockFrame> = []
     let lines = src.split("\n")
     for i in 0..lines.len() {
-        let maybe = parse_line(lines[i], i + 1)?
-        if (maybe is .Some(stmt)) {
-            stmts.push(stmt)
+        let line = lines[i]
+        let line_no = i + 1
+        if (is_blank_or_comment(line)) {
+            continue
+        }
+        let .Some(cl) = split_command_and_args(line) else {
+            continue
+        }
+        if (cl.cmd == "fall" || cl.cmd == "veganos") {
+            let cond = parse_cond(cl, line_no)?
+            stack.push(BlockFrame {
+                is_loop: cl.cmd == "veganos",
+                cond: cond,
+                line: line_no,
+                col: cl.cmd_col,
+                body: [],
+            })
+        } else if (cl.cmd == "efraumas") {
+            if (!cl.rest.is_empty()) {
+                fail ParseError {
+                    line: line_no,
+                    col: cl.rest_col,
+                    message: "efraumas takes no arguments",
+                }
+            }
+            let frame = stack.pop() catch {
+                NotFound { .. } => fail ParseError {
+                    line: line_no,
+                    col: cl.cmd_col,
+                    message: "unmatched efraumas",
+                }
+            }
+            let stmt: Stmt = if (frame.is_loop) {
+                .Veganos { cond: frame.cond, body: frame.body, line: frame.line }
+            } else {
+                .Fall { cond: frame.cond, body: frame.body, line: frame.line }
+            }
+            push_stmt(mut root, mut stack, move stmt)
+        } else {
+            let maybe = parse_line(line, line_no)?
+            if (maybe is .Some(stmt)) {
+                push_stmt(mut root, mut stack, move stmt)
+            }
         }
     }
-    stmts
+    if (!stack.is_empty()) {
+        let top = stack.pop() catch {
+            NotFound { .. } => return root
+        }
+        let kind = if (top.is_loop) { "veganos" } else { "fall" }
+        fail ParseError {
+            line: top.line,
+            col: top.col,
+            message: "unclosed '$kind' block (missing efraumas)",
+        }
+    }
+    root
 }

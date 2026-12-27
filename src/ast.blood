@@ -8,6 +8,16 @@ pub enum TypeTag {
     Any
 }
 
+@derive(Copy, Eq)
+pub enum CmpOp {
+    Eq
+    Ne
+    Lt
+    Le
+    Gt
+    Ge
+}
+
 @derive(Eq)
 pub enum Expr {
     StrLit(str)
@@ -17,9 +27,21 @@ pub enum Expr {
 }
 
 @derive(Eq)
+pub enum Cond {
+    Value(Expr)
+    Compare { left: Expr, op: CmpOp, right: Expr }
+}
+
+@derive(Eq)
 pub enum Stmt {
     Bob { args: Vec<Expr>, line: u64 }
     Eli { name: str, typ: Option<TypeTag>, value: Expr, line: u64 }
+    Mas { target: str, left: Expr, right: Expr, line: u64 }
+    Veg { value: Option<Expr>, line: u64 }
+    Prod { target: str, left: Expr, right: Expr, line: u64 }
+    Tom { target: str, prompt: Option<Expr>, line: u64 }
+    Fall { cond: Cond, body: Vec<Stmt>, line: u64 }
+    Veganos { cond: Cond, body: Vec<Stmt>, line: u64 }
 }
 
 @derive(Eq)
