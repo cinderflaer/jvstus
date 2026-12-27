@@ -77,13 +77,14 @@ textarea {
 
 /* Top Toolbar */
 .topbar {
-  height: 46px;
+  min-height: 46px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 6px 14px;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
 }
@@ -164,7 +165,8 @@ textarea {
 .toolbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   flex-shrink: 0;
 }
 
@@ -309,25 +311,95 @@ select {
   overflow: hidden;
 }
 
-#code-editor {
+.editor-stage {
   flex: 1;
   min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.code-highlight,
+#code-editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
   margin: 0;
   padding: 12px 14px;
-  background: transparent;
-  color: var(--text);
-  border: none;
-  resize: none;
+  font-family: var(--font-mono);
   font-size: 12.5px;
   line-height: 1.55;
   tab-size: 2;
   white-space: pre;
   overflow: auto;
+  border: none;
+}
+
+.code-highlight {
+  pointer-events: none;
+  color: var(--text);
+  overflow: hidden;
+}
+
+#code-editor {
+  background: transparent;
+  color: transparent;
+  caret-color: var(--accent);
+  resize: none;
+  -webkit-text-fill-color: transparent;
+}
+
+#code-editor::selection {
+  background: rgba(217, 119, 87, 0.32);
 }
 
 #code-editor:focus {
   outline: none;
+}
+
+/* jvstus Syntax Highlighting */
+.hl-comment {
+  color: #7c786f;
+  font-style: italic;
+}
+
+.hl-kw-block {
+  color: #e07a5f;
+  font-weight: 600;
+}
+
+.hl-kw-cmd {
+  color: #e5b567;
+  font-weight: 600;
+}
+
+.hl-kw-rage {
+  color: #e06c75;
+  font-weight: 600;
+}
+
+.hl-ui-sub {
+  color: #76b5a0;
+}
+
+.hl-type {
+  color: #c699e0;
+}
+
+.hl-builtin {
+  color: #7fb4ca;
+}
+
+.hl-str {
+  color: #98c379;
+}
+
+.hl-num {
+  color: #d19a66;
+}
+
+.hl-punct {
+  color: #a6a197;
 }
 
 /* Collapsible stdin */
@@ -1050,6 +1122,12 @@ select {
   font-size: 12.5px;
   line-height: 1.55;
   color: var(--text);
+}
+
+@media (max-width: 1180px) {
+  .tagline {
+    display: none;
+  }
 }
 
 /* Responsive stack */

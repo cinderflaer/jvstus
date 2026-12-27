@@ -357,7 +357,12 @@ ui show`,
     }
 
     const pre = createEl("pre", "doc-code-pre");
-    const code = createEl("code", "", sec.code);
+    const code = createEl("code", "");
+    if (!sec.rawCode && window.JVSTUS_HL) {
+      window.JVSTUS_HL.renderHighlightedJvstus(code, sec.code);
+    } else {
+      code.textContent = sec.code;
+    }
     pre.appendChild(code);
 
     card.append(bar, pre);

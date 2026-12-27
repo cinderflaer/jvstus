@@ -146,6 +146,7 @@ bob "Unreachable"`,
   };
 
   const editor = document.getElementById("code-editor");
+  const codeHighlight = document.getElementById("code-highlight");
   const gutter = document.getElementById("line-gutter");
   const editorMeta = document.getElementById("editor-meta");
   const stdinInput = document.getElementById("stdin-input");
@@ -275,12 +276,21 @@ bob "Unreachable"`,
     executeProgram();
   }
 
+  function syncEditorHighlight() {
+    if (window.JVSTUS_HL && codeHighlight) {
+      window.JVSTUS_HL.renderHighlightedJvstus(codeHighlight, editor.value);
+      codeHighlight.scrollTop = editor.scrollTop;
+      codeHighlight.scrollLeft = editor.scrollLeft;
+    }
+  }
+
   function updateGutter() {
     const lineCount = Math.max(1, editor.value.split("\n").length);
     const nums = [];
     for (let i = 1; i <= lineCount; i++) nums.push(i);
     gutter.textContent = nums.join("\n");
     editorMeta.textContent = `${lineCount} line${lineCount === 1 ? "" : "s"}`;
+    syncEditorHighlight();
   }
 
   function updateStdinMeta() {
@@ -737,6 +747,10 @@ bob "Unreachable"`,
   editor.addEventListener("input", updateGutter);
   editor.addEventListener("scroll", () => {
     gutter.scrollTop = editor.scrollTop;
+    if (codeHighlight) {
+      codeHighlight.scrollTop = editor.scrollTop;
+      codeHighlight.scrollLeft = editor.scrollLeft;
+    }
   });
   editor.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {

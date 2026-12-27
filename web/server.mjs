@@ -291,7 +291,7 @@ function serveStatic(reqPath, res) {
         ...SECURITY_HEADERS,
         "Content-Type": contentType,
         "Content-Length": data.length,
-        "Cache-Control": ext === ".html" ? "no-cache" : "public, max-age=300",
+        "Cache-Control": "no-cache",
       });
       res.end(data);
     });
