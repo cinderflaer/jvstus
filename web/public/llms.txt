@@ -32,16 +32,16 @@ Repository: https://github.com/cinderflaer/jvstus
 - `Tom <name>[, <prompt>]` — Read one line from stdin into a variable.
 - `Bait Rage[, <msg>...]` — Crash immediately with `RuntimeError` (`exit_code: 1`).
 - `Peter <Subcommand>[, <expr>...]` — Native Wayland / Win32 / Web Preview UI widgets, Stage, keyboard (`Peter OnKey, "Up"|"w"|"Space"|"Any", "Handler"`), and mouse (`Peter OnClick` / `OnMouse` / `OnMouseUp, "Handler"`).
-- `Aley <Action>[, <expr>...]` — Scratch-style pen/turtle extension (12 strict PascalCase actions: `Down`, `Up`, `Clear`, `Stamp`, `Home` [0 args]; `Color`, `Size`, `Move`, `Turn`, `Angle`, `Bg` [1 arg]; `GoTo` [2 args]). Reporters: `AleyX()`, `AleyY()`, `AleyAngle()`.
+- `Aley <Action>[, <expr>...]` — Scratch-style pen/turtle extension (13 strict PascalCase actions: `Down`, `Up`, `Clear`, `Stamp`, `Home` [0 args]; `Color`, `Size`, `Move`, `Turn`, `Angle`, `Bg` [1 arg]; `GoTo`, `PointTo` [2 args]). Reporters: `AleyX()`, `AleyY()`, `AleyAngle()`.
 - `Import <Library>` / `Import "file.jvstus"` — Built-in stdlib or script import (resolves against the Virtual Linux FS in `--web-json`!).
 
 ## Core Builtins (12)
 
-`Len(x)`, `Has(col, k)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(col, k)`, `Keys(map)`, `Values(map)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `TypeOf(x)`, `PeterVal(id)`, `LastKey()`, `MouseX()`, `MouseY()`, `MouseDown()`, `AleyX()`, `AleyY()`, `AleyAngle()`.
+`Len(x)`, `Has(col, k)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(col, k)`, `Keys(map)`, `Values(map)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `TypeOf(x)`, `PeterVal(id)`, `LastKey()`, `MouseX()`, `MouseY()`, `MouseDown()`, `MouseDx()`, `MouseDy()`, `AleyX()`, `AleyY()`, `AleyAngle()`.
 
 ## Built-in Standard Libraries (10 — via `Import <Name>`)
 
-1. **`Math`**: `MathAbs`, `MathMin`, `MathMax`, `MathClamp`, `MathPow`, `MathSqrt`, `MathDiv`, `MathMod`, `MathSign`.
+1. **`Math`**: `MathAbs`, `MathMin`, `MathMax`, `MathClamp`, `MathPow`, `MathSqrt`, `MathDiv`, `MathMod`, `MathSign`, `MathSin`, `MathCos`, `MathAtan2`.
 2. **`Text`**: `TextUpper`, `TextLower`, `TextTrim`, `TextSplit`, `TextJoin`, `TextReplace`, `TextContains`, `TextStartsWith`, `TextEndsWith`, `TextReverse`, `TextRepeat`.
 3. **`Lists`**: `ListsReverse`, `ListsSlice`, `ListsRange`, `ListsSum`, `ListsMin`, `ListsMax`, `ListsSort`, `ListsUnique`, `ListsCount`, `ListsFlat`.
 4. **`Random`**: `RandomInt`, `RandomBool`, `RandomChoice`, `RandomShuffle`, `RandomSeed`.

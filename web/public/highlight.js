@@ -30,6 +30,7 @@
     "Keys",
     "Values",
     "MathAbs", "MathMin", "MathMax", "MathClamp", "MathPow", "MathSqrt", "MathDiv", "MathMod", "MathSign",
+    "MathSin", "MathCos", "MathAtan2",
     "TextUpper", "TextLower", "TextTrim", "TextSplit", "TextJoin", "TextReplace",
     "TextContains", "TextStartsWith", "TextEndsWith", "TextReverse", "TextRepeat",
     "ListsReverse", "ListsSlice", "ListsRange", "ListsSum", "ListsMin", "ListsMax",
@@ -43,10 +44,10 @@
     "SysArgs", "SysOs", "SysVersion", "SysCwd",
     "AleyX", "AleyY", "AleyAngle",
     "LastKey",
-    "MouseX", "MouseY", "MouseDown",
+    "MouseX", "MouseY", "MouseDown", "MouseDx", "MouseDy",
   ]);
   const ALEY_ACTIONS = new Set([
-    "Down", "Up", "Clear", "Color", "Size", "Move", "Turn", "Angle", "GoTo", "Stamp", "Home", "Bg",
+    "Down", "Up", "Clear", "Color", "Size", "Move", "Turn", "Angle", "GoTo", "PointTo", "Stamp", "Home", "Bg",
   ]);
   const UI_ACTIONS = new Set([
     "Window",

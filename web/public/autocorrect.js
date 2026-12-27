@@ -34,7 +34,7 @@
   const STDLIB_SET = new Set(STDLIBS);
 
   const ALEY_ACTIONS = [
-    "Down", "Up", "Clear", "Color", "Size", "Move", "Turn", "Angle", "GoTo", "Stamp", "Home", "Bg",
+    "Down", "Up", "Clear", "Color", "Size", "Move", "Turn", "Angle", "GoTo", "PointTo", "Stamp", "Home", "Bg",
   ];
   const ALEY_ACTION_SET = new Set(ALEY_ACTIONS);
   const ALEY_TEMPLATES = {
@@ -47,6 +47,7 @@
     Turn: "Turn, 90",
     Angle: "Angle, 0",
     GoTo: "GoTo, 240, 160",
+    PointTo: "PointTo, 240, 160",
     Stamp: "Stamp",
     Home: "Home",
     Bg: 'Bg, "#181715"',
@@ -84,6 +85,7 @@
   const BUILTINS = [
     "Len", "Has", "Find", "Insert", "Remove", "Pick", "Int", "Str", "PeterVal", "TypeOf", "Keys", "Values",
     "MathAbs", "MathMin", "MathMax", "MathClamp", "MathPow", "MathSqrt", "MathDiv", "MathMod", "MathSign",
+    "MathSin", "MathCos", "MathAtan2",
     "TextUpper", "TextLower", "TextTrim", "TextSplit", "TextJoin", "TextReplace",
     "TextContains", "TextStartsWith", "TextEndsWith", "TextReverse", "TextRepeat",
     "ListsReverse", "ListsSlice", "ListsRange", "ListsSum", "ListsMin", "ListsMax",
@@ -97,7 +99,7 @@
     "SysArgs", "SysOs", "SysVersion", "SysCwd",
     "AleyX", "AleyY", "AleyAngle",
     "LastKey",
-    "MouseX", "MouseY", "MouseDown",
+    "MouseX", "MouseY", "MouseDown", "MouseDx", "MouseDy",
   ];
   const BUILTIN_SET = new Set(BUILTINS);
 
@@ -114,6 +116,8 @@
     type_of: "TypeOf",
     typeof: "TypeOf",
     goto: "GoTo",
+    point_to: "PointTo",
+    pointto: "PointTo",
     aley_x: "AleyX",
     aley_y: "AleyY",
     aley_angle: "AleyAngle",
@@ -125,6 +129,11 @@
     mouse_x: "MouseX",
     mouse_y: "MouseY",
     mouse_down: "MouseDown",
+    mouse_dx: "MouseDx",
+    mouse_dy: "MouseDy",
+    math_sin: "MathSin",
+    math_cos: "MathCos",
+    math_atan2: "MathAtan2",
     ui: "Peter",
   };
 

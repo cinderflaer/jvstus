@@ -2,6 +2,119 @@
   "use strict";
 
   const PRESETS = {
+    aley_cube3d: `#!/usr/bin/env jvstus
+# Interactive 3D Wireframe Cube — Drag mouse to rotate! (v0.8.2)
+Import Math
+
+NeuerFall DrawCube, Ax, Ay
+  Eli Verts, [[-60, -60, -60], [60, -60, -60], [60, 60, -60], [-60, 60, -60], [-60, -60, 60], [60, -60, 60], [60, 60, 60], [-60, 60, 60]]
+  Eli Edges, [[1, 2], [2, 3], [3, 4], [4, 1], [5, 6], [6, 7], [7, 8], [8, 5], [1, 5], [2, 6], [3, 7], [4, 8]]
+
+  Eli Sx, MathSin(Ax)
+  Eli Cx, MathCos(Ax)
+  Eli Sy, MathSin(Ay)
+  Eli Cy, MathCos(Ay)
+
+  Eli Px, []
+  Eli Py, []
+  Eli I, 1
+  Veganos I, <=, Len(Verts)
+    Eli V, Verts[I]
+    Eli X0, V[1]
+    Eli Y0, V[2]
+    Eli Z0, V[3]
+
+    # Rotate around Y axis
+    Prod A, X0, Cy
+    Prod B, Z0, Sy
+    Mas A, B
+    Eli X1, MathDiv(A, 1000)
+
+    Prod C, Z0, Cy
+    Prod D, X0, Sy
+    Prod D, -1
+    Mas C, D
+    Eli Z1, MathDiv(C, 1000)
+
+    # Rotate around X axis
+    Prod E, Y0, Cx
+    Prod F, Z1, Sx
+    Prod F, -1
+    Mas E, F
+    Eli Y2, MathDiv(E, 1000)
+
+    Prod G, Y0, Sx
+    Prod H, Z1, Cx
+    Mas G, H
+    Eli Z2, MathDiv(G, 1000)
+
+    # Perspective projection onto 480x320 center (240, 160)
+    Eli Den, 320
+    Mas Den, Z2
+    Prod NumX, X1, 280
+    Prod NumY, Y2, 280
+    Eli ScreenX, MathDiv(NumX, Den)
+    Mas ScreenX, 240
+    Eli ScreenY, MathDiv(NumY, Den)
+    Mas ScreenY, 160
+
+    Eli Px[I], ScreenX
+    Eli Py[I], ScreenY
+    Mas I, 1
+  Efraumas
+
+  Aley Clear
+  Aley Color, "#D97757"
+  Aley Size, 2
+  Eli J, 1
+  Veganos J, <=, Len(Edges)
+    Eli Ed, Edges[J]
+    Eli I1, Ed[1]
+    Eli I2, Ed[2]
+    Aley Up
+    Aley GoTo, Px[I1], Py[I1]
+    Aley Down
+    Aley GoTo, Px[I2], Py[I2]
+    Mas J, 1
+  Efraumas
+  Aley Up
+Efraumas
+
+NeuerFall OnDrag
+  Fall MouseDown(), ==, True
+    Eli Rx, PeterVal("rx")
+    Eli Ry, PeterVal("ry")
+    Mas Ry, MouseDx()
+    Mas Rx, MouseDy()
+    Peter Set, "rx", Rx
+    Peter Set, "ry", Ry
+    DrawCube(Rx, Ry)
+  Efraumas
+Efraumas
+
+NeuerFall OnSlider
+  DrawCube(PeterVal("rx"), PeterVal("ry"))
+Efraumas
+
+NeuerFall ResetRot
+  Peter Set, "rx", 25
+  Peter Set, "ry", 35
+  DrawCube(25, 35)
+Efraumas
+
+Peter Window, "Aley 3D Cube", 540, 500, "Dark"
+Peter Title, "t", "Drag mouse on canvas or move sliders to rotate 3D cube"
+Peter Slider, "rx", "Pitch", 25, -180, 180, "OnSlider"
+Peter Slider, "ry", "Yaw", 35, -180, 180, "OnSlider"
+Peter Button, "br", "Reset", "ResetRot"
+Peter Stage, "cube", 480, 320
+
+Aley Bg, "#141413"
+DrawCube(25, 35)
+
+Peter OnMouse, "OnDrag"
+Peter Show`,
+
     aley_paint: `#!/usr/bin/env jvstus
 # Freehand Mouse Painting with Aley + Peter OnMouse (jvstus v0.8.2)
 
@@ -810,7 +923,7 @@ Bob "Unreachable"`,
     pushEventAndRun({ type: "key", id: "", value: k });
   });
 
-  loadPreset("aley_paint");
+  loadPreset("aley_cube3d");
     });
 
     empty.append(title, hint, btn);
@@ -1149,16 +1262,14 @@ Bob "Unreachable"`,
           lastMoveX = pt.x;
           lastMoveY = pt.y;
           hud.textContent = `Mouse: ${pt.x}, ${pt.y} · down`;
-          if (mouse.on_click) {
-            pushEventAndRun({ type: "mouse_down", id: String(w.id), value: `${pt.x},${pt.y}` });
-          }
+          pushEventAndRun({ type: "mouse_down", id: String(w.id), value: `${pt.x},${pt.y}` });
         });
 
         canvas.addEventListener("pointermove", (e) => {
           const pt = toCanvasXY(e);
           hud.textContent = `Mouse: ${pt.x}, ${pt.y}${localDown ? " · down" : ""}`;
           if (!mouse.on_move) return;
-          if (mouse.on_click && !localDown) return;
+          if (!localDown && !mouse.on_click) return;
           const now = Date.now();
           const dist = Math.hypot(pt.x - lastMoveX, pt.y - lastMoveY);
           if (dist < 6 && now - lastMoveAt < 50) return;
@@ -1172,9 +1283,7 @@ Bob "Unreachable"`,
           const pt = toCanvasXY(e);
           localDown = false;
           hud.textContent = `Mouse: ${pt.x}, ${pt.y}`;
-          if (mouse.on_up) {
-            pushEventAndRun({ type: "mouse_up", id: String(w.id), value: `${pt.x},${pt.y}` });
-          }
+          pushEventAndRun({ type: "mouse_up", id: String(w.id), value: `${pt.x},${pt.y}` });
         });
       }
 
@@ -2243,7 +2352,7 @@ Bob "Unreachable"`,
     pushEventAndRun({ type: "key", id: "", value: k });
   });
 
-  loadPreset("aley_paint");
+  loadPreset("aley_cube3d");
     });
   }
 
@@ -2346,7 +2455,7 @@ Bob "Unreachable"`,
     pushEventAndRun({ type: "key", id: "", value: k });
   });
 
-  loadPreset("aley_paint");
+  loadPreset("aley_cube3d");
   scheduleDiagnostics();
 
   const initialRoom = new URLSearchParams(window.location.search).get("room");
