@@ -271,6 +271,9 @@ priv fn parse_eli_target(raw: str, line_no: u64, col: u64) -> EliTarget fails { 
 
 priv fn parse_cond(cl: CommandLine, line_no: u64) -> Cond fails { ParseError } {
     if (cl.rest.is_empty()) {
+        if (cl.cmd == "veganos") {
+            return .Value(.BoolLit(true))
+        }
         fail ParseError {
             line: line_no,
             col: cl.cmd_col,

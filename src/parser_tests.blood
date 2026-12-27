@@ -199,6 +199,29 @@ efraumas
     assert repl[0] == .Call { name: "hello", args: [.StrLit("welt")], line: 1 }
 }
 
+test "veganos_forever_and_repeat_100" {
+    let src = """
+veganos
+    veg
+efraumas
+veganos 100
+    bob "tick"
+efraumas
+"""
+    let stmts = parse_program(src)?
+    assert stmts.len() == 2
+    assert stmts[0] == .Veganos {
+        cond: .Value(.BoolLit(true)),
+        body: [.Veg { value: .None, line: 2 }],
+        line: 1,
+    }
+    assert stmts[1] == .Veganos {
+        cond: .Value(.IntLit(100)),
+        body: [.Bob { args: [.StrLit("tick")], line: 5 }],
+        line: 4,
+    }
+}
+
 test "neuerfall_space_comma_call_with_parens_in_args" {
     let src = """
 neuerfall greet, msg: str
