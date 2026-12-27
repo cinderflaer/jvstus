@@ -1,33 +1,32 @@
 # jvstus
 
-> **Achtung:** Diese Sprache ist kompletter Bullshit — und genau das ist der Sinn.
-> *(Disclaimer: This language is complete bullshit — and that's the whole point.)*
+> **Warning:** This language is complete bullshit — and that's the whole point.
 
 A minimal, line-based esoteric programming language implemented in **Blood 0.0.25** and built inside a reproducible **Vsection** workspace.
 
 ## Syntax
 
 - One statement per line (`\n` or `\r\n`). Blank lines and full-line comments starting with `#` or `//` are ignored.
-- Space separates the command from its arguments; commas separate multiple arguments (commas inside quotes are preserved).
-- Expressions: double-quoted `"..."` or single-quoted `'...'` strings (escapes: `\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers (`0`, `42`, `-7`), booleans (`true`, `false`), and variable identifiers (`[A-Za-z_][A-Za-z0-9_]*`).
+- Space separates the command from its arguments; commas separate multiple arguments (commas inside quotes, parentheses, or brackets are preserved).
+- Expressions: double-quoted `"..."` or single-quoted `'...'` strings (escapes: `\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers (`0`, `42`, `-7`), booleans (`true`, `false`), list literals (`[...]`), and variable identifiers (`[A-Za-z_][A-Za-z0-9_]*`).
 - Comparison operators in `fall` / `veganos`: `==`, `!=`, `<`, `<=`, `>`, `>=`.
 
 ### Keywords (v0.3)
 
-| Command | Beschreibung / Description |
+| Command | Description |
 |---|---|
-| `bob <expr>[, <expr>...]` | Gibt 1+ Argumente mit Leerzeichen getrennt aus (`print`). |
-| `eli <name>[: <type>], <expr>` | Definiert oder aktualisiert eine Variable. Typen: `str`, `int`, `bool`, `list`, `any` (optional). |
-| `eli <list>[<i>]..., <expr>` | Schreibt in einen 1-basierten Ebenen-/Spalten-Slot (z. B. `regal[23]`, `welt[23][4]`; wächst automatisch bis `100_000`). |
-| `mas <var>, <rhs>` / `mas <dst>, <a>, <b>` | Addiert Integer (negativ für Subtraktion, overflow-geprüft), verkettet Strings oder hängt Elemente/Listen an. |
-| `veg [<expr>]` | Rückgabe / Beenden (`return`). Ein Integer `0..=255` setzt den Exit-Code; in der REPL wird `=> <val>` angezeigt. |
-| `prod <var>, <rhs>` / `prod <dst>, <a>, <b>` | Multipliziert Integer (overflow-geprüft). |
-| `fall <cond>` ... `efraumas` | Bedingter Block (`bool`-Ausdruck oder `<left>, <op>, <right>`). |
-| `veganos [<cond>]` ... `efraumas` | Schleife im Scratch-Stil: Endlosschleife (`veganos`), repeat-N (`veganos 100`), oder while (`bool` / Vergleich). Mit `veg` verlassen. |
-| `efraumas` | Schließt den innersten `fall`-, `veganos`- oder `neuerfall`-Block. |
-| `tom <name>[, <prompt>]` | Liest eine Zeile von stdin (optional mit Prompt ohne Zeilenumbruch). |
-| `neuerfall <name>[, <param>[: <type>]...]` ... `efraumas` | Definiert eine Funktion (Aufruf als `name(a, b)` oder `name a, b`; Rückgabe mit `veg`). |
-| `bait rage[, <msg>...]` | Stürzt sofort mit `RuntimeError` ab (Exit-Code `1`; in der REPL bleibt die Sitzung offen). |
+| `bob <expr>[, <expr>...]` | Print one or more expressions joined by spaces with a trailing newline. |
+| `eli <name>[: <type>], <expr>` | Define or update a variable. Optional types: `str`, `int`, `bool`, `list`, `any`. |
+| `eli <list>[<i>]..., <expr>` | Write to a 1-based layer/column slot (e.g. `regal[23]`, `welt[23][4]`; auto-grows up to `100_000`). |
+| `mas <var>, <rhs>` / `mas <dst>, <a>, <b>` | Add integers (use negative values to subtract; overflow-checked), concatenate strings, or append/concatenate lists. |
+| `veg [<expr>]` | Return / exit. An integer in `0..=255` sets the process exit code; the REPL prints `=> <val>`. |
+| `prod <var>, <rhs>` / `prod <dst>, <a>, <b>` | Multiply integers (overflow-checked). |
+| `fall <cond>` ... `efraumas` | Conditional block (`bool` expression or `<left>, <op>, <right>`). |
+| `veganos [<cond>]` ... `efraumas` | Scratch-style loop: forever (`veganos`), repeat-N (`veganos 100`), or while (`bool` / comparison). Exit with `veg`. |
+| `efraumas` | Close the innermost `fall`, `veganos`, or `neuerfall` block. |
+| `tom <name>[, <prompt>]` | Read one line from stdin into a variable (optional prompt printed without a newline). |
+| `neuerfall <name>[, <param>[: <type>]...]` ... `efraumas` | Define a function (call as `name(a, b)` or `name a, b`; return with `veg`). |
+| `bait rage[, <msg>...]` | Crash immediately with a `RuntimeError` (exit code `1`; REPL stays open). |
 
 ### Lists, 1-Based Layers & Builtins
 
@@ -57,7 +56,7 @@ veg 0
 ./examples/hello.jvstus             # Run directly via shebang (with jvstus on PATH)
 ./examples/countdown.jvstus         # Run the v0.2 loop/math example
 ./examples/layers.jvstus            # Run the v0.3 lists/layers example
-./jvstus -e 'bob "hallo welt"'      # Run inline code
+./jvstus -e 'bob "hello world"'     # Run inline code
 ./jvstus -                          # Read and run a program from stdin
 ./jvstus --repl                     # Interactive REPL (also default with no args)
 ./jvstus -h                         # Help (--help)
