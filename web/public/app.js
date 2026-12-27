@@ -813,6 +813,10 @@ Bob "Unreachable"`,
     return editorMetrics;
   }
 
+  function rectsOverlap(a, b) {
+    return a.left < b.right + 2 && a.right + 2 > b.left && a.top < b.bottom + 1 && a.bottom + 1 > b.top;
+  }
+
   function renderPeerMarkers(peers, clientId) {
     if (!peerCursorsEl) return;
     peerCursorsEl.replaceChildren();
@@ -821,9 +825,25 @@ Bob "Unreachable"`,
     const { charW, lineH, padTop, padLeft } = measureEditorMetrics();
     const viewW = editor.clientWidth;
     const viewH = editor.clientHeight;
+    const tagH = 14;
+    const step = tagH + 2;
 
-    for (const p of peers) {
-      if (p.id === clientId) continue;
+    const remote = peers
+      .filter((p) => p && p.id !== clientId)
+      .slice()
+      .sort((a, b) => {
+        const la = Number(a.line) || 1;
+        const lb = Number(b.line) || 1;
+        if (la !== lb) return la - lb;
+        const ca = Number(a.col) || 1;
+        const cb = Number(b.col) || 1;
+        if (ca !== cb) return ca - cb;
+        return String(a.id || "").localeCompare(String(b.id || ""));
+      });
+
+    const placed = [];
+
+    for (const p of remote) {
       const lineNum = Math.max(1, Number(p.line) || 1);
       const colNum = Math.max(1, Number(p.col) || 1);
       const top = padTop + (lineNum - 1) * lineH - editor.scrollTop;
@@ -832,6 +852,7 @@ Bob "Unreachable"`,
       if (top < -lineH * 2 || top > viewH + lineH) continue;
 
       const color = p.color || "#D97757";
+      const label = p.name || "Peer";
 
       const lineHighlight = document.createElement("div");
       lineHighlight.className = "peer-line-marker";
@@ -840,23 +861,80 @@ Bob "Unreachable"`,
       lineHighlight.style.background = `${color}14`;
       peerCursorsEl.appendChild(lineHighlight);
 
-      if (left >= -4 && left <= viewW + 4) {
-        const caret = document.createElement("div");
-        caret.className = "peer-caret";
-        caret.style.top = `${top}px`;
-        caret.style.left = `${left}px`;
-        caret.style.height = `${lineH}px`;
-        caret.style.background = color;
+      if (left < -4 || left > viewW + 4) continue;
 
-        const tag = document.createElement("span");
-        tag.className = "peer-caret-tag";
-        tag.style.background = color;
-        tag.style.top = top < 16 ? `${lineH}px` : "-14px";
-        tag.textContent = p.name || "Peer";
-        caret.appendChild(tag);
+      const caret = document.createElement("div");
+      caret.className = "peer-caret";
+      caret.style.top = `${top}px`;
+      caret.style.left = `${left}px`;
+      caret.style.height = `${lineH}px`;
+      caret.style.background = color;
+      peerCursorsEl.appendChild(caret);
 
-        peerCursorsEl.appendChild(caret);
+      const tagW = Math.max(28, label.length * 6.2 + 10);
+      const maxTagLeft = Math.max(2, viewW - tagW - 2);
+      const tagLeft = Math.max(2, Math.min(left, maxTagLeft));
+
+      const belowBase = top + lineH;
+      const aboveBase = top - tagH;
+      const preferBelow = lineNum === 1 || aboveBase < 2;
+
+      const candidates = [];
+      if (preferBelow) {
+        candidates.push(belowBase);
+        if (aboveBase >= 2) candidates.push(aboveBase);
+        for (let k = 1; k <= 8; k++) candidates.push(belowBase + k * step);
+      } else {
+        candidates.push(aboveBase);
+        candidates.push(belowBase);
+        for (let k = 1; k <= 8; k++) {
+          if (aboveBase - k * step >= 2) candidates.push(aboveBase - k * step);
+          candidates.push(belowBase + k * step);
+        }
       }
+
+      let chosenTop = candidates[0];
+      for (const y of candidates) {
+        const rect = { left: tagLeft, right: tagLeft + tagW, top: y, bottom: y + tagH };
+        if (!placed.some((r) => rectsOverlap(rect, r))) {
+          chosenTop = y;
+          break;
+        }
+      }
+
+      placed.push({
+        left: tagLeft,
+        right: tagLeft + tagW,
+        top: chosenTop,
+        bottom: chosenTop + tagH,
+      });
+
+      // Draw a subtle 1px vertical stem when a tag is staggered away from its caret edge
+      if (chosenTop > belowBase) {
+        const stem = document.createElement("div");
+        stem.className = "peer-caret-stem";
+        stem.style.left = `${left}px`;
+        stem.style.top = `${belowBase}px`;
+        stem.style.height = `${chosenTop - belowBase}px`;
+        stem.style.background = color;
+        peerCursorsEl.appendChild(stem);
+      } else if (chosenTop + tagH < top) {
+        const stem = document.createElement("div");
+        stem.className = "peer-caret-stem";
+        stem.style.left = `${left}px`;
+        stem.style.top = `${chosenTop + tagH}px`;
+        stem.style.height = `${top - (chosenTop + tagH)}px`;
+        stem.style.background = color;
+        peerCursorsEl.appendChild(stem);
+      }
+
+      const tag = document.createElement("span");
+      tag.className = "peer-caret-tag";
+      tag.style.left = `${tagLeft}px`;
+      tag.style.top = `${chosenTop}px`;
+      tag.style.background = color;
+      tag.textContent = label;
+      peerCursorsEl.appendChild(tag);
     }
   }
 
