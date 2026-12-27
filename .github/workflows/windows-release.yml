@@ -62,8 +62,16 @@ jobs:
             $srcRoot = $nested.Directory.FullName
             Move-Item -Path "$srcRoot\*" -Destination "C:\blood" -Force
           }
+          Write-Host "Extracted C:\blood layout:"
+          Get-ChildItem -Path "C:\blood" -Depth 2 | Select-Object -ExpandProperty FullName
           "BLOOD_TOOLCHAIN=local" >> $env:GITHUB_ENV
-          "BLOOD_STD_STORE=C:\blood\std-store" >> $env:GITHUB_ENV
+          $k2 = Get-ChildItem -Path "C:\blood" -Filter "sysroot.k2" -Recurse | Select-Object -First 1
+          if ($k2) {
+            "BLOOD_STD_STORE=$($k2.Directory.FullName)" >> $env:GITHUB_ENV
+            Write-Host "Found BLOOD_STD_STORE=$($k2.Directory.FullName)"
+          } else {
+            Write-Host "No sysroot.k2 found in C:\blood; letting blood.exe resolve std-store"
+          }
           "BLOOD_CC=clang" >> $env:GITHUB_ENV
           "C:\blood" >> $env:GITHUB_PATH
           clang --version
