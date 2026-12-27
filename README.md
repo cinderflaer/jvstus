@@ -11,7 +11,7 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 - Expressions: double-quoted `"..."` or single-quoted `'...'` strings (escapes: `\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers (`0`, `42`, `-7`), booleans (`true`, `false`), list literals (`[...]`), and variable identifiers (`[A-Za-z_][A-Za-z0-9_]*`).
 - Comparison operators in `fall` / `veganos`: `==`, `!=`, `<`, `<=`, `>`, `>=`.
 
-### Keywords (v0.3)
+### Keywords (v0.4)
 
 | Command | Description |
 |---|---|
@@ -27,37 +27,40 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 | `tom <name>[, <prompt>]` | Read one line from stdin into a variable (optional prompt printed without a newline). |
 | `neuerfall <name>[, <param>[: <type>]...]` ... `efraumas` | Define a function (call as `name(a, b)` or `name a, b`; return with `veg`). |
 | `bait rage[, <msg>...]` | Crash immediately with a `RuntimeError` (exit code `1`; REPL stays open). |
+| `ui <action>[, <expr>...]` | Build and run a pure-Blood native Wayland UI (or live web preview via `--web-json`). |
 
 ### Lists, 1-Based Layers & Builtins
 
 - Lists use `[...]` literals (`eli regal: list, []`, `eli xs: list, [10, 20, 30]`).
 - Indexing is **1-based** like Scratch (`regal[23]`, `welt[23][4]`, `"Äpfel"[1]`): unwritten slots return `""`, indexes `< 1` fail, and writes auto-grow up to `100_000` (auto-promoting empty intermediate slots to nested lists).
-- Builtin Scratch reporter functions (shadowable by `neuerfall`): `len(x)`, `has(list, v)`, `find(list, v)`, `insert(list, i, v)`, `remove(list, i)`, `pick(a, b)`, `int(x)`, `str(x)`.
+- Builtin Scratch reporter functions (shadowable by `neuerfall`): `len(x)`, `has(list, v)`, `find(list, v)`, `insert(list, i, v)`, `remove(list, i)`, `pick(a, b)`, `int(x)`, `str(x)`, `ui_val(id)`.
+
+### Native UI (`ui`) Actions (Pure Blood + Wayland)
+
+Zero `.c` files: uses a pure-Blood software framebuffer + bitmap font + native Linux Wayland SHM client.
+
+- Window & layout: `ui window, title, w, h[, "dark"|"light"]`, `ui show`, `ui close`
+- Widgets: `ui title, id, text`, `ui text, id, expr`, `ui button, id, label, handler`, `ui input, id, label, initial, handler`, `ui toggle, id, label, checked, handler`, `ui slider, id, label, val, min, max, handler`, `ui progress, id, val, max`, `ui badge, id, text[, tone]`, `ui list, id, list_expr`
+- Canvas stage: `ui stage, id, w, h`, `ui draw_rect, stage_id, x, y, w, h, hex`, `ui draw_circle, stage_id, cx, cy, r, hex`, `ui draw_line, stage_id, x1, y1, x2, y2, hex`, `ui clear_stage, stage_id`
+- Updates: `ui set, id, value_expr`
 
 Examples:
 - [examples/hello.jvstus](examples/hello.jvstus) — variables, types, comments, and `bob`.
 - [examples/countdown.jvstus](examples/countdown.jvstus) — `mas`, `veg`, `prod`, `fall`, `veganos`, and `efraumas`.
 - [examples/layers.jvstus](examples/layers.jvstus) — lists, 1-based layers/columns (`regal[23]`, `welt[23][4]`), and Scratch builtins.
-
-```jvstus
-#!/usr/bin/env jvstus
-eli n: int, 5
-veganos n, >, 0
-  bob "Countdown:", n
-  mas n, -1
-efraumas
-veg 0
-```
+- [examples/ui_demo.jvstus](examples/ui_demo.jvstus) — interactive native UI + canvas stage demo.
 
 ## CLI Usage
 
 ```sh
 ./jvstus examples/hello.jvstus      # Run a file
 ./examples/hello.jvstus             # Run directly via shebang (with jvstus on PATH)
-./examples/countdown.jvstus         # Run the v0.2 loop/math example
-./examples/layers.jvstus            # Run the v0.3 lists/layers example
+./examples/countdown.jvstus         # Run the loop/math example
+./examples/layers.jvstus            # Run the lists/layers example
+./examples/ui_demo.jvstus           # Run the native Wayland UI demo
 ./jvstus -e 'bob "hello world"'     # Run inline code
 ./jvstus -                          # Read and run a program from stdin
+./jvstus --web-json                 # Read JSON request on stdin, emit JSON result + UI tree
 ./jvstus --repl                     # Interactive REPL (also default with no args)
 ./jvstus -h                         # Help (--help)
 ./jvstus -v                         # Version (--version)

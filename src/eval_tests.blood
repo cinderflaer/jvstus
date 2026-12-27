@@ -335,3 +335,19 @@ test "eval_bait_rage_crash" {
     assert failed2
     assert msg2 == "bait rage: kaputt 500"
 }
+
+test "eval_ui_widgets_events_and_web_session" {
+    let src = "eli regal: list, []\neli regal[23], \"Diamant\"\nneuerfall bump\neli cur: int, ui_val(\"sld\")\nmas nxt, cur, 1\nui set, \"lbl\", str(nxt)\nui set, \"sld\", nxt\nui set, \"prog\", nxt\nui draw_circle, \"st\", 40, 40, 12, \"#D97757\"\nbob \"bumped\", nxt\nefraumas\nui window, \"Demo\", 640, 480, \"dark\"\nui title, \"t\", \"Hi\"\nui text, \"lbl\", \"0\"\nui button, \"btn\", \"+1\", \"bump\"\nui slider, \"sld\", \"Lvl\", 0, 0, 5, \"\"\nui progress, \"prog\", 0, 5\nui list, \"lv\", regal\nui stage, \"st\", 200, 120\nui show"
+    let resp = run_web_session(src, [], [WebUiEvent { kind: "click", id: "btn", str_val: "", int_val: 0 }], 42)
+    assert resp.contains("\"ok\":true")
+    assert resp.contains("\"bumped 1\"")
+    assert resp.contains("\"title\":\"Demo\"")
+    assert resp.contains("\"Diamant\"")
+    assert resp.contains("\"circle\"")
+}
+
+test "eval_web_step_limit_stops_infinite_loop" {
+    let resp = run_web_session("veganos\neli x: int, 1\nefraumas", [], [], 1)
+    assert resp.contains("\"ok\":false")
+    assert resp.contains("step limit exceeded")
+}

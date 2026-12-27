@@ -3,6 +3,7 @@ namespace jvstus
 priv const MAX_CALL_DEPTH: u64 = 256
 priv const MAX_LIST_INDEX: i64 = 100000
 priv const DEFAULT_RNG_SEED: u64 = 0x9E3779B97F4A7C15
+pub const DEFAULT_WEB_MAX_STEPS: u64 = 200000
 
 @derive(Eq)
 pub enum Value {
@@ -56,6 +57,13 @@ pub struct FnDef {
     pub body: Vec<Stmt>
 }
 
+pub struct WebUiEvent {
+    pub kind: str
+    pub id: str
+    pub str_val: str
+    pub int_val: i64
+}
+
 pub struct Env {
     pub vars: Map<str, Value>
     pub funcs: Map<str, FnDef>
@@ -65,6 +73,10 @@ pub struct Env {
     pub return_value: Option<Value>
     pub call_depth: u64
     pub rng_state: u64
+    pub ui: UiState
+    pub headless_ui: bool
+    pub steps: u64
+    pub max_steps: u64
 }
 
 pub fn Env.new() -> Env {
@@ -77,6 +89,10 @@ pub fn Env.new() -> Env {
         return_value: .None,
         call_depth: 0,
         rng_state: DEFAULT_RNG_SEED,
+        ui: UiState.new(),
+        headless_ui: false,
+        steps: 0,
+        max_steps: 0,
     }
 }
 
@@ -91,6 +107,10 @@ pub fn Env.with_seed(seed: u64) -> Env {
         return_value: .None,
         call_depth: 0,
         rng_state: s,
+        ui: UiState.new(),
+        headless_ui: false,
+        steps: 0,
+        max_steps: 0,
     }
 }
 
@@ -104,6 +124,22 @@ pub fn Env.with_inputs(lines: Vec<str>) -> Env {
         return_value: .None,
         call_depth: 0,
         rng_state: DEFAULT_RNG_SEED,
+        ui: UiState.new(),
+        headless_ui: false,
+        steps: 0,
+        max_steps: 0,
+    }
+}
+
+priv fn tick_step(mut env: Env, line: u64) fails { RuntimeError } {
+    if (env.max_steps > 0) {
+        env.steps += 1
+        if (env.steps > env.max_steps) {
+            fail RuntimeError {
+                line: line
+                message: "execution step limit exceeded (${env.max_steps})"
+            }
+        }
     }
 }
 
@@ -459,7 +495,7 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
 }
 
 priv fn is_builtin_fn(name: str) -> bool {
-    name == "len" || name == "has" || name == "find" || name == "insert" || name == "remove" || name == "pick" || name == "int" || name == "str"
+    name == "len" || name == "has" || name == "find" || name == "insert" || name == "remove" || name == "pick" || name == "int" || name == "str" || name == "ui_val"
 }
 
 priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
@@ -487,12 +523,12 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
         return match (args[0]) {
             .List(items) => {
                 let needle = args[1]
-                let found = false
-                for item in items {
+                let found = for item in items {
                     if (item == needle) {
-                        found = true
-                        break
+                        break true
                     }
+                } else {
+                    false
                 }
                 .Bool(found)
             }
@@ -614,6 +650,24 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
     if (name == "str") {
         expect_arity(name, args, 1, line)?
         return .Str(args[0].display())
+    }
+    if (name == "ui_val") {
+        expect_arity(name, args, 1, line)?
+        let id = match (args[0]) {
+            .Str(s) => s.clone()
+            .Int(_) => fail RuntimeError { line: line, message: "ui_val() expects widget id string, got int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "ui_val() expects widget id string, got bool" }
+            .List(_) => fail RuntimeError { line: line, message: "ui_val() expects widget id string, got list" }
+        }
+        return match (env.ui.get_str_value(id)) {
+            .Some(arg) => match (arg) {
+                .Str(s) => .Str(s.clone())
+                .Int(n) => .Int(n)
+                .Bool(b) => .Bool(b)
+                .None => fail RuntimeError { line: line, message: "widget '$id' has no readable value" }
+            }
+            .None => fail RuntimeError { line: line, message: "unknown UI widget '$id'" }
+        }
     }
     fail RuntimeError { line: line, message: "undefined function '$name'" }
 }
@@ -768,10 +822,277 @@ priv fn eval_cond_pure(mut env: Env, cond: Cond, line: u64, kw: str, mut out: Ve
     }
 }
 
+priv fn expect_ui_str(vals: Vec<Value>, idx: u64, action_name: str, line: u64) -> str fails { RuntimeError } {
+    match (vals[idx]) {
+        .Str(s) => s.clone()
+        .Int(n) => "$n"
+        .Bool(b) => if (b) { "true" } else { "false" }
+        .List(_) => fail RuntimeError { line: line, message: "ui $action_name: expected string argument" }
+    }
+}
+
+priv fn expect_ui_int(vals: Vec<Value>, idx: u64, action_name: str, line: u64) -> i64 fails { RuntimeError } {
+    match (vals[idx]) {
+        .Int(n) => n
+        .Str(_) => fail RuntimeError { line: line, message: "ui $action_name: expected int argument, got str" }
+        .Bool(_) => fail RuntimeError { line: line, message: "ui $action_name: expected int argument, got bool" }
+        .List(_) => fail RuntimeError { line: line, message: "ui $action_name: expected int argument, got list" }
+    }
+}
+
+priv fn expect_ui_bool(vals: Vec<Value>, idx: u64, action_name: str, line: u64) -> bool fails { RuntimeError } {
+    match (vals[idx]) {
+        .Bool(b) => b
+        .Int(_) => fail RuntimeError { line: line, message: "ui $action_name: expected bool argument, got int" }
+        .Str(_) => fail RuntimeError { line: line, message: "ui $action_name: expected bool argument, got str" }
+        .List(_) => fail RuntimeError { line: line, message: "ui $action_name: expected bool argument, got list" }
+    }
+}
+
+priv fn list_to_layer_rows(val: Value, action_name: str, line: u64) -> Vec<LayerRow> fails { RuntimeError } {
+    match (val) {
+        .List(items) => {
+            let rows: Vec<LayerRow> = []
+            for i in 0..items.len() {
+                let item = items[i]
+                let skip = match (item) {
+                    .Str(s) => s.len() == 0
+                    .Int(_) => false
+                    .Bool(_) => false
+                    .List(_) => false
+                }
+                if (!skip) {
+                    rows.push(LayerRow { index: i + 1, text: item.display() })
+                }
+            }
+            rows
+        }
+        .Str(_) => fail RuntimeError { line: line, message: "ui $action_name: expected list value, got str" }
+        .Int(_) => fail RuntimeError { line: line, message: "ui $action_name: expected list value, got int" }
+        .Bool(_) => fail RuntimeError { line: line, message: "ui $action_name: expected list value, got bool" }
+    }
+}
+
+priv fn list_total_len(val: Value) -> u64 {
+    match (val) {
+        .List(items) => items.len()
+        .Str(_) => 0
+        .Int(_) => 0
+        .Bool(_) => 0
+    }
+}
+
+priv fn expect_ui_arity_exact(action_name: str, got: u64, expected: u64, line: u64) fails { RuntimeError } {
+    if (got != expected) {
+        fail RuntimeError {
+            line: line
+            message: "ui $action_name expects $expected argument(s), got $got"
+        }
+    }
+}
+
+priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u64) fails { RuntimeError } {
+    let n = vals.len()
+    match (action) {
+        .Window => {
+            if (n != 3 && n != 4) {
+                fail RuntimeError { line: line, message: "ui window expects 3 or 4 arguments, got $n" }
+            }
+            let title = expect_ui_str(vals, 0, "window", line)?
+            let w_i = expect_ui_int(vals, 1, "window", line)?
+            let h_i = expect_ui_int(vals, 2, "window", line)?
+            let w = if (w_i < 240) { 240 } else { w_i.to_u64() }
+            let h = if (h_i < 180) { 180 } else { h_i.to_u64() }
+            let dark = if (n == 4) {
+                let mode = expect_ui_str(vals, 3, "window", line)?
+                if (mode == "light") {
+                    false
+                } else if (mode == "dark") {
+                    true
+                } else {
+                    fail RuntimeError { line: line, message: "ui window theme must be 'dark' or 'light', got '$mode'" }
+                }
+            } else {
+                true
+            }
+            env.ui.configure_window(title, w, h, dark)
+        }
+        .Title => {
+            expect_ui_arity_exact("title", n, 2, line)?
+            let id = expect_ui_str(vals, 0, "title", line)?
+            let text = expect_ui_str(vals, 1, "title", line)?
+            env.ui.upsert_widget(.Title { id: id, text: text })
+        }
+        .Text => {
+            expect_ui_arity_exact("text", n, 2, line)?
+            let id = expect_ui_str(vals, 0, "text", line)?
+            let text = vals[1].display()
+            env.ui.upsert_widget(.Text { id: id, text: text })
+        }
+        .Button => {
+            expect_ui_arity_exact("button", n, 3, line)?
+            let id = expect_ui_str(vals, 0, "button", line)?
+            let label = expect_ui_str(vals, 1, "button", line)?
+            let handler = expect_ui_str(vals, 2, "button", line)?
+            env.ui.upsert_widget(.Button { id: id, label: label, handler: handler })
+        }
+        .Input => {
+            expect_ui_arity_exact("input", n, 4, line)?
+            let id = expect_ui_str(vals, 0, "input", line)?
+            let label = expect_ui_str(vals, 1, "input", line)?
+            let initial = expect_ui_str(vals, 2, "input", line)?
+            let handler = expect_ui_str(vals, 3, "input", line)?
+            env.ui.upsert_widget(.Input { id: id, label: label, value: initial, handler: handler })
+        }
+        .Toggle => {
+            expect_ui_arity_exact("toggle", n, 4, line)?
+            let id = expect_ui_str(vals, 0, "toggle", line)?
+            let label = expect_ui_str(vals, 1, "toggle", line)?
+            let checked = expect_ui_bool(vals, 2, "toggle", line)?
+            let handler = expect_ui_str(vals, 3, "toggle", line)?
+            env.ui.upsert_widget(.Toggle { id: id, label: label, checked: checked, handler: handler })
+        }
+        .Slider => {
+            expect_ui_arity_exact("slider", n, 6, line)?
+            let id = expect_ui_str(vals, 0, "slider", line)?
+            let label = expect_ui_str(vals, 1, "slider", line)?
+            let val = expect_ui_int(vals, 2, "slider", line)?
+            let min_v = expect_ui_int(vals, 3, "slider", line)?
+            let max_v = expect_ui_int(vals, 4, "slider", line)?
+            let handler = expect_ui_str(vals, 5, "slider", line)?
+            env.ui.upsert_widget(.Slider { id: id, label: label, value: val, min: min_v, max: max_v, handler: handler })
+        }
+        .Progress => {
+            expect_ui_arity_exact("progress", n, 3, line)?
+            let id = expect_ui_str(vals, 0, "progress", line)?
+            let val = expect_ui_int(vals, 1, "progress", line)?
+            let max_v = expect_ui_int(vals, 2, "progress", line)?
+            env.ui.upsert_widget(.Progress { id: id, value: val, max: max_v })
+        }
+        .Badge => {
+            if (n != 2 && n != 3) {
+                fail RuntimeError { line: line, message: "ui badge expects 2 or 3 arguments, got $n" }
+            }
+            let id = expect_ui_str(vals, 0, "badge", line)?
+            let text = expect_ui_str(vals, 1, "badge", line)?
+            let tone = if (n == 3) { expect_ui_str(vals, 2, "badge", line)? } else { "neutral" }
+            env.ui.upsert_widget(.Badge { id: id, text: text, tone: tone })
+        }
+        .ListView => {
+            expect_ui_arity_exact("list", n, 2, line)?
+            let id = expect_ui_str(vals, 0, "list", line)?
+            let rows = list_to_layer_rows(vals[1], "list", line)?
+            let total = list_total_len(vals[1])
+            env.ui.upsert_widget(.ListView { id: id, rows: rows, total_len: total })
+        }
+        .Stage => {
+            expect_ui_arity_exact("stage", n, 3, line)?
+            let id = expect_ui_str(vals, 0, "stage", line)?
+            let w_i = expect_ui_int(vals, 1, "stage", line)?
+            let h_i = expect_ui_int(vals, 2, "stage", line)?
+            let w = if (w_i < 16) { 16 } else { w_i.to_u64() }
+            let h = if (h_i < 16) { 16 } else { h_i.to_u64() }
+            env.ui.upsert_widget(.Stage { id: id, width: w, height: h, shapes: [] })
+        }
+        .DrawRect => {
+            expect_ui_arity_exact("draw_rect", n, 6, line)?
+            let id = expect_ui_str(vals, 0, "draw_rect", line)?
+            let x = expect_ui_int(vals, 1, "draw_rect", line)?
+            let y = expect_ui_int(vals, 2, "draw_rect", line)?
+            let w = expect_ui_int(vals, 3, "draw_rect", line)?
+            let h = expect_ui_int(vals, 4, "draw_rect", line)?
+            let color = expect_ui_str(vals, 5, "draw_rect", line)?
+            let ok = env.ui.stage_push(id, .Rect { x: x, y: y, w: w, h: h, color: color })
+            if (!ok) {
+                fail RuntimeError { line: line, message: "ui draw_rect: unknown stage '$id'" }
+            }
+        }
+        .DrawCircle => {
+            expect_ui_arity_exact("draw_circle", n, 5, line)?
+            let id = expect_ui_str(vals, 0, "draw_circle", line)?
+            let cx = expect_ui_int(vals, 1, "draw_circle", line)?
+            let cy = expect_ui_int(vals, 2, "draw_circle", line)?
+            let r = expect_ui_int(vals, 3, "draw_circle", line)?
+            let color = expect_ui_str(vals, 4, "draw_circle", line)?
+            let ok = env.ui.stage_push(id, .Circle { cx: cx, cy: cy, r: r, color: color })
+            if (!ok) {
+                fail RuntimeError { line: line, message: "ui draw_circle: unknown stage '$id'" }
+            }
+        }
+        .DrawLine => {
+            expect_ui_arity_exact("draw_line", n, 6, line)?
+            let id = expect_ui_str(vals, 0, "draw_line", line)?
+            let x1 = expect_ui_int(vals, 1, "draw_line", line)?
+            let y1 = expect_ui_int(vals, 2, "draw_line", line)?
+            let x2 = expect_ui_int(vals, 3, "draw_line", line)?
+            let y2 = expect_ui_int(vals, 4, "draw_line", line)?
+            let color = expect_ui_str(vals, 5, "draw_line", line)?
+            let ok = env.ui.stage_push(id, .Line { x1: x1, y1: y1, x2: x2, y2: y2, color: color })
+            if (!ok) {
+                fail RuntimeError { line: line, message: "ui draw_line: unknown stage '$id'" }
+            }
+        }
+        .ClearStage => {
+            expect_ui_arity_exact("clear_stage", n, 1, line)?
+            let id = expect_ui_str(vals, 0, "clear_stage", line)?
+            let ok = env.ui.stage_clear(id)
+            if (!ok) {
+                fail RuntimeError { line: line, message: "ui clear_stage: unknown stage '$id'" }
+            }
+        }
+        .Set => {
+            expect_ui_arity_exact("set", n, 2, line)?
+            let id = expect_ui_str(vals, 0, "set", line)?
+            let v = vals[1]
+            let found = match (v) {
+                .Str(s) => env.ui.set_text_or_value(id, s.clone(), .None, .None, .None, 0)
+                .Int(iv) => env.ui.set_text_or_value(id, "$iv", .Some(iv), .None, .None, 0)
+                .Bool(bv) => env.ui.set_text_or_value(id, if (bv) { "true" } else { "false" }, .None, .Some(bv), .None, 0)
+                .List(_) => {
+                    let rows = list_to_layer_rows(v, "set", line)?
+                    let total = list_total_len(v)
+                    env.ui.set_text_or_value(id, v.display(), .None, .None, .Some(rows), total)
+                }
+            }
+            if (!found) {
+                fail RuntimeError { line: line, message: "ui set: unknown widget '$id'" }
+            }
+        }
+        .Close => {
+            expect_ui_arity_exact("close", n, 0, line)?
+            env.ui.open = false
+        }
+        .Show => {
+            expect_ui_arity_exact("show", n, 0, line)?
+            env.ui.open = true
+            env.ui.layout()
+        }
+    }
+}
+
+priv fn stmt_line_of(stmt: Stmt) -> u64 {
+    match (stmt) {
+        .Bob { line, .. } => line
+        .Eli { line, .. } => line
+        .EliIndex { line, .. } => line
+        .Mas { line, .. } => line
+        .Veg { line, .. } => line
+        .Prod { line, .. } => line
+        .Tom { line, .. } => line
+        .Fall { line, .. } => line
+        .Veganos { line, .. } => line
+        .Neuerfall { line, .. } => line
+        .Call { line, .. } => line
+        .Bait { line, .. } => line
+        .Ui { line, .. } => line
+    }
+}
+
 priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { RuntimeError } {
     if (env.returned) {
         return
     }
+    tick_step(mut env, stmt_line_of(stmt))?
     match (stmt) {
         .Bob { args, line } => {
             let parts: Vec<str> = []
@@ -851,6 +1172,13 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
                     fail RuntimeError { line: line, message: "bait rage: $msg" }
                 }
             }
+        }
+        .Ui { action, args, line } => {
+            let vals: Vec<Value> = []
+            for arg in args {
+                vals.push(eval_expr_pure(mut env, arg, line, mut out)?)
+            }
+            exec_ui_action(mut env, action, vals, line)?
         }
         .Fall { cond, body, line } => {
             if eval_cond_pure(mut env, cond, line, "fall", mut out)? {
@@ -1136,6 +1464,7 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
     if (env.returned) {
         return
     }
+    tick_step(mut env, stmt_line_of(stmt))?
     match (stmt) {
         .Bob { args, line } => {
             let parts: Vec<str> = []
@@ -1218,6 +1547,13 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
                 }
             }
         }
+        .Ui { action, args, line } => {
+            let vals: Vec<Value> = []
+            for arg in args {
+                vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
+            }
+            exec_ui_action(mut env, action, vals, line)?
+        }
         .Fall { cond, body, line } => {
             if eval_cond_io(mut env, cond, line, "fall", mut pending, live_stdin)? {
                 for inner in body {
@@ -1295,4 +1631,117 @@ pub fn eval_program_io(mut env: Env, stmts: Vec<Stmt>, mut pending: std.bytes.By
             break
         }
     }
+}
+
+pub fn dispatch_ui_event(mut env: Env, ev: UiEvent, mut out: Vec<str>) -> bool fails { RuntimeError } {
+    if (ev.handler.len() == 0) {
+        return !env.returned && env.ui.open
+    }
+    let fn_def = lookup_func(env, ev.handler, 0)?
+    let param_count = fn_def.params.len()
+    let call_args: Vec<Expr> = []
+    if (param_count == 1) {
+        match (ev.arg) {
+            .Str(s) => call_args.push(.StrLit(s.clone()))
+            .Int(n) => call_args.push(.IntLit(n))
+            .Bool(b) => call_args.push(.BoolLit(b))
+            .None => {
+                let h = ev.handler
+                fail RuntimeError { line: 0, message: "handler '$h' expects 1 argument, but event provided none" }
+            }
+        }
+    } else if (param_count > 1) {
+        let h = ev.handler
+        fail RuntimeError { line: 0, message: "handler '$h' expects $param_count arguments (UI handlers accept 0 or 1)" }
+    }
+    let _ = invoke_func_pure(mut env, ev.handler, call_args, 0, mut out)?
+    !env.returned && env.ui.open
+}
+
+priv fn format_web_json(ok: bool, exit_code: u8, stdout_lines: Vec<str>, err_msg: Option<str>, ui_json: Option<str>) -> str {
+    let ok_s = if (ok) { "true" } else { "false" }
+    let encoded_lines: Vec<str> = []
+    for line in stdout_lines {
+        encoded_lines.push(std.json.encode(line))
+    }
+    let out_arr = std.text.join(encoded_lines, ",")
+    let err_s = match (err_msg) {
+        .Some(msg) => std.json.encode(msg)
+        .None => "null"
+    }
+    let ui_s = match (ui_json) {
+        .Some(j) => j.clone()
+        .None => "null"
+    }
+    "{\"ok\":$ok_s,\"exit_code\":$exit_code,\"stdout\":[$out_arr],\"error\":$err_s,\"ui\":$ui_s}"
+}
+
+pub fn run_web_session(code: str, stdin_lines: Vec<str>, events: Vec<WebUiEvent>, seed: u64) -> str {
+    let stmts = parse_program(code) catch {
+        ParseError { line, col, message } => {
+            let e = ParseError { line: line, col: col, message: message }
+            return format_web_json(false, 1, [], .Some(e.format()), .None)
+        }
+    }
+    let env = Env.with_seed(seed)
+    env.inputs = stdin_lines.clone()
+    env.headless_ui = true
+    env.max_steps = DEFAULT_WEB_MAX_STEPS
+    let out: Vec<str> = []
+    let prog_res = try {
+        for stmt in stmts {
+            eval_stmt_collect(mut env, stmt, mut out)?
+            if (env.returned) {
+                break
+            }
+        }
+    }
+    match (prog_res) {
+        .Ok(_) => ()
+        .Err(e) => {
+            let ui_j: Option<str> = if (env.ui.open) {
+                env.ui.layout()
+                .Some(env.ui.to_json())
+            } else {
+                .None
+            }
+            return format_web_json(false, 1, out, .Some(e.format()), ui_j)
+        }
+    }
+    if (!env.returned && env.ui.open) {
+        for wev in events {
+            if (!env.ui.open || env.returned) {
+                break
+            }
+            let maybe_ev = env.ui.apply_named_event(wev.kind, wev.id, wev.str_val, wev.int_val)
+            if maybe_ev is .Some(ev) {
+                let keep = dispatch_ui_event(mut env, ev, mut out) catch {
+                    RuntimeError { line, message } => {
+                        let e = RuntimeError { line: line, message: message }
+                        env.ui.layout()
+                        return format_web_json(false, 1, out, .Some(e.format()), .Some(env.ui.to_json()))
+                    }
+                }
+                if (!keep) {
+                    break
+                }
+            }
+        }
+        env.ui.layout()
+    }
+    let exit_code: u8 = 0
+    if (env.returned) {
+        if env.return_value is .Some(v) {
+            if v is .Int(c) {
+                if (c >= 0 && c <= 255) {
+                    exit_code = c.to_u8()
+                } else {
+                    let ui_j: Option<str> = if (env.ui.open) { .Some(env.ui.to_json()) } else { .None }
+                    return format_web_json(false, 1, out, .Some("runtime error: veg exit code out of range (0..=255): $c"), ui_j)
+                }
+            }
+        }
+    }
+    let ui_j: Option<str> = if (env.ui.open) { .Some(env.ui.to_json()) } else { .None }
+    format_web_json(true, exit_code, out, .None, ui_j)
 }

@@ -1,0 +1,80 @@
+#!/usr/bin/env jvstus
+# Interactive Scratch + Native UI Demo (jvstus v0.4)
+
+neuerfall draw_scene, n: int
+  ui clear_stage, "canvas"
+  ui draw_rect, "canvas", 20, 20, 220, 110, "#2C2B28"
+  prod offset, n, 18
+  mas cx, 60, offset
+  ui draw_circle, "canvas", cx, 75, 24, "#D97757"
+  ui draw_line, "canvas", 20, 130, 240, 130, "#6CA97F"
+efraumas
+
+neuerfall update_count, next: int
+  fall next, >, 10
+    eli next: int, 10
+  efraumas
+  fall next, <, 0
+    eli next: int, 0
+  efraumas
+  mas lbl, "Count: ", str(next)
+  ui set, "lbl_count", lbl
+  ui set, "sld_count", next
+  ui set, "prog", next
+  draw_scene next
+efraumas
+
+neuerfall on_plus
+  eli cur: int, ui_val("sld_count")
+  mas next, cur, 1
+  update_count next
+efraumas
+
+neuerfall on_reset
+  update_count 0
+efraumas
+
+neuerfall on_name, val: str
+  eli regal: list, []
+  eli regal[23], val
+  mas lbl, "Hero (Layer 23): ", val
+  ui set, "lbl_hero", lbl
+  ui set, "layers", regal
+efraumas
+
+neuerfall on_dark, state: bool
+  fall state
+    ui set, "mode_badge", "DARK"
+  efraumas
+  fall state, ==, false
+    ui set, "mode_badge", "LIGHT"
+  efraumas
+efraumas
+
+neuerfall on_slider, v: int
+  update_count v
+efraumas
+
+neuerfall on_rage
+  bait rage, "you clicked the rage button"
+efraumas
+
+eli init_layers: list, []
+eli init_layers[23], "Diamond"
+
+ui window, "jvstus v0.4 UI Demo", 640, 560, "dark"
+ui title, "hdr", "jvstus Native UI + Stage"
+ui badge, "mode_badge", "DARK", "ok"
+ui text, "lbl_count", "Count: 0"
+ui text, "lbl_hero", "Hero (Layer 23): Alice"
+ui button, "btn_plus", "+1 Counter", "on_plus"
+ui button, "btn_reset", "Reset", "on_reset"
+ui button, "btn_rage", "Bait Rage", "on_rage"
+ui input, "in_hero", "Hero Name", "Alice", "on_name"
+ui toggle, "tog_dark", "Dark Badge", true, "on_dark"
+ui slider, "sld_count", "Level", 0, 0, 10, "on_slider"
+ui progress, "prog", 0, 10
+ui list, "layers", init_layers
+ui stage, "canvas", 280, 150
+draw_scene 0
+ui show
