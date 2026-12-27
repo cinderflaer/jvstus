@@ -632,7 +632,7 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
 }
 
 priv fn is_builtin_fn(name: str) -> bool {
-    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Keys" || name == "Values" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf"
+    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Keys" || name == "Values" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf" || name == "AleyX" || name == "AleyY" || name == "AleyAngle"
 }
 
 priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
@@ -853,6 +853,18 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
     if (name == "Str") {
         expect_arity(name, args, 1, line)?
         return .Str(args[0].display())
+    }
+    if (name == "AleyX") {
+        expect_arity(name, args, 0, line)?
+        return .Int(aley_round_i64(env.ui.pen.x))
+    }
+    if (name == "AleyY") {
+        expect_arity(name, args, 0, line)?
+        return .Int(aley_round_i64(env.ui.pen.y))
+    }
+    if (name == "AleyAngle") {
+        expect_arity(name, args, 0, line)?
+        return .Int(aley_round_i64(env.ui.pen.angle))
     }
     if (name == "PeterVal") {
         expect_arity(name, args, 1, line)?
@@ -1235,7 +1247,7 @@ priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u
             let h_i = expect_ui_int(vals, 2, "stage", line)?
             let w = if (w_i < 16) { 16 } else { w_i.to_u64() }
             let h = if (h_i < 16) { 16 } else { h_i.to_u64() }
-            env.ui.upsert_widget(.Stage { id: id, width: w, height: h, shapes: [] })
+            env.ui.upsert_widget(.Stage { id: id, width: w, height: h, bg: "", shapes: [] })
         }
         .DrawRect => {
             expect_ui_arity_exact("draw_rect", n, 6, line)?
@@ -1314,6 +1326,76 @@ priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u
     }
 }
 
+priv fn aley_round_i64(x: f64) -> i64 {
+    if (x >= 0.0) {
+        (x + 0.5).to_i64()
+    } else {
+        (x - 0.5).to_i64()
+    }
+}
+
+priv fn exec_aley_action(mut env: Env, action: AleyAction, vals: Vec<Value>, line: u64) fails { RuntimeError } {
+    let n = vals.len()
+    match (action) {
+        .Down => {
+            expect_ui_arity_exact("Aley Down", n, 0, line)?
+            env.ui.aley_down()
+        }
+        .Up => {
+            expect_ui_arity_exact("Aley Up", n, 0, line)?
+            env.ui.aley_up()
+        }
+        .Clear => {
+            expect_ui_arity_exact("Aley Clear", n, 0, line)?
+            env.ui.aley_clear()
+        }
+        .Stamp => {
+            expect_ui_arity_exact("Aley Stamp", n, 0, line)?
+            env.ui.aley_stamp()
+        }
+        .Home => {
+            expect_ui_arity_exact("Aley Home", n, 0, line)?
+            env.ui.aley_home()
+        }
+        .Color => {
+            expect_ui_arity_exact("Aley Color", n, 1, line)?
+            let hex = expect_ui_str(vals, 0, "Aley Color", line)?
+            env.ui.aley_color(hex)
+        }
+        .Size => {
+            expect_ui_arity_exact("Aley Size", n, 1, line)?
+            let sz = expect_ui_int(vals, 0, "Aley Size", line)?
+            env.ui.aley_size(sz)
+        }
+        .Move => {
+            expect_ui_arity_exact("Aley Move", n, 1, line)?
+            let steps = expect_ui_int(vals, 0, "Aley Move", line)?
+            env.ui.aley_move(steps.to_f64())
+        }
+        .Turn => {
+            expect_ui_arity_exact("Aley Turn", n, 1, line)?
+            let deg = expect_ui_int(vals, 0, "Aley Turn", line)?
+            env.ui.aley_turn(deg.to_f64())
+        }
+        .Angle => {
+            expect_ui_arity_exact("Aley Angle", n, 1, line)?
+            let deg = expect_ui_int(vals, 0, "Aley Angle", line)?
+            env.ui.aley_angle(deg.to_f64())
+        }
+        .GoTo => {
+            expect_ui_arity_exact("Aley GoTo", n, 2, line)?
+            let nx = expect_ui_int(vals, 0, "Aley GoTo", line)?
+            let ny = expect_ui_int(vals, 1, "Aley GoTo", line)?
+            env.ui.aley_goto(nx.to_f64(), ny.to_f64())
+        }
+        .Bg => {
+            expect_ui_arity_exact("Aley Bg", n, 1, line)?
+            let hex = expect_ui_str(vals, 0, "Aley Bg", line)?
+            env.ui.aley_bg(hex)
+        }
+    }
+}
+
 priv fn stmt_line_of(stmt: Stmt) -> u64 {
     match (stmt) {
         .Bob { line, .. } => line
@@ -1329,6 +1411,7 @@ priv fn stmt_line_of(stmt: Stmt) -> u64 {
         .Call { line, .. } => line
         .Bait { line, .. } => line
         .Ui { line, .. } => line
+        .Aley { line, .. } => line
         .Import { line, .. } => line
     }
 }
@@ -1480,6 +1563,13 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
                 vals.push(eval_expr_pure(mut env, arg, line, mut out)?)
             }
             exec_ui_action(mut env, action, vals, line)?
+        }
+        .Aley { action, args, line } => {
+            let vals: Vec<Value> = []
+            for arg in args {
+                vals.push(eval_expr_pure(mut env, arg, line, mut out)?)
+            }
+            exec_aley_action(mut env, action, vals, line)?
         }
         .Fall { cond, body, line } => {
             if eval_cond_pure(mut env, cond, line, "fall", mut out)? {
@@ -1949,6 +2039,13 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
                 vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
             }
             exec_ui_action(mut env, action, vals, line)?
+        }
+        .Aley { action, args, line } => {
+            let vals: Vec<Value> = []
+            for arg in args {
+                vals.push(eval_expr_io(mut env, arg, line, mut pending, live_stdin)?)
+            }
+            exec_aley_action(mut env, action, vals, line)?
         }
         .Fall { cond, body, line } => {
             if eval_cond_io(mut env, cond, line, "fall", mut pending, live_stdin)? {

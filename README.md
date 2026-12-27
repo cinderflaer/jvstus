@@ -4,11 +4,11 @@
 
 A minimal, line-based esoteric programming language implemented in **Blood 0.0.25** and built inside a reproducible **Vsection** workspace.
 
-## Strict PascalCase Syntax (v0.7)
+## Strict PascalCase Syntax (v0.8)
 
 - **Automatic types:** No manual `: Int` / `: Str` annotations! Every variable, layer slot, and function parameter figures out its own type (`TypeOf(x)` returns `"Str"`, `"Int"`, `"Bool"`, `"List"`, or `"Map"`).
 - **First-class Maps:** `{}` and `{"k": v}` literals with `m["k"]` read/write (`Eli m["a"]["b"], 1`, auto-promoting empty intermediate slots to `Map` or `List`), plus `Len(m)`, `Has(m, k)`, `Remove(m, k)`, `Keys(m)`, `Values(m)`.
-- **Strict PascalCase** for all 13 keywords, booleans, `Bait` kinds, `Peter` subcommands, builtins, and standard libraries. Lowercase forms are rejected with `ParseError`/`RuntimeError`.
+- **Strict PascalCase** for all 14 keywords, booleans, `Bait` kinds, `Peter`/`Aley` subcommands, builtins, and standard libraries. Lowercase forms are rejected with `ParseError`/`RuntimeError`.
 - One statement per line (`\n` or `\r\n`). Blank lines and full-line comments starting with `#` or `//` are ignored.
 - Space separates the command from its arguments; commas separate multiple arguments (commas inside quotes, parentheses, or brackets are preserved).
 - Expressions: double-quoted `"..."` or single-quoted `'...'` strings (escapes: `\n`, `\t`, `\r`, `\"`, `\'`, `\\`), signed 64-bit integers (`0`, `42`, `-7`), booleans (`True`, `False`), list literals (`[...]`), and variable identifiers (`[A-Za-z_][A-Za-z0-9_]*`).
@@ -31,6 +31,7 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 | `NeuerFall <name>[, <param>...]` ... `Efraumas` | Define a function (call as `name(a, b)` or `name a, b`; return with `Veg`). |
 | `Bait Rage[, <msg>...]` | Crash immediately with a `RuntimeError` (exit code `1`; REPL stays open). |
 | `Peter <Action>[, <expr>...]` | Build and run a pure-Blood native Wayland/Win32 UI (or live web preview via `--web-json`). |
+| `Aley <Action>[, <expr>...]` | Scratch-style pen & turtle extension (`Down`, `Up`, `Clear`, `Color`, `Size`, `Move`, `Turn`, `Angle`, `GoTo`, `Stamp`, `Home`, `Bg`). Auto-opens a `480x320` stage if none exists. |
 | `Import <Lib>` / `Import "<file>"` | Import a built-in standard library or a local `.jvstus` script (file imports are disabled in `--web-json`). |
 
 ### Standard Libraries (`Import <Lib>`)
@@ -50,7 +51,7 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 
 - Lists use `[...]` literals (`Eli regal, []`, `Eli xs, [10, 20, 30]`).
 - Indexing is **1-based** like Scratch (`regal[23]`, `welt[23][4]`, `"Äpfel"[1]`): unwritten slots return `""`, indexes `< 1` fail, and writes auto-grow up to `100_000` (auto-promoting empty intermediate slots to nested lists).
-- Builtin reporters (shadowable by `NeuerFall`): `Len(x)`, `Has(col, v)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(col, key_or_i)`, `Keys(map)`, `Values(map)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `PeterVal(id)`, `TypeOf(x)`.
+- Builtin reporters (shadowable by `NeuerFall`): `Len(x)`, `Has(col, v)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(col, key_or_i)`, `Keys(map)`, `Values(map)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `PeterVal(id)`, `TypeOf(x)`, `AleyX()`, `AleyY()`, `AleyAngle()`.
 
 ### Native UI (`Peter`) Actions (Pure Blood + Wayland / Win32)
 
@@ -68,6 +69,7 @@ Examples:
 - [examples/ui_demo.jvstus](examples/ui_demo.jvstus) — interactive native UI + canvas stage demo.
 - [examples/stdlib.jvstus](examples/stdlib.jvstus) — all standard libraries via `Import`.
 - [examples/selfhost_mini.jvstus](examples/selfhost_mini.jvstus) — compact mini `jvstus`-in-`jvstus` interpreter using `Map`, `Fs`, `Text`, and `Sys`.
+- [examples/aley_art.jvstus](examples/aley_art.jvstus) — vibrant Scratch-style geometric spiral & star using `Aley` and `Import Color`.
 
 ## Arch Linux (AUR)
 

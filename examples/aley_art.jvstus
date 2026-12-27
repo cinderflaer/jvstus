@@ -1,0 +1,38 @@
+#!/usr/bin/env jvstus
+# Scratch-style Aley Pen Art demo (v0.8.0)
+Import Color
+
+Peter Window, "Aley Pen Art", 540, 400, "Dark"
+Peter Title, "t", "Aley Geometric Spiral"
+Peter Stage, "art", 480, 320
+
+Aley Bg, "#141413"
+Aley Clear
+Aley Home
+Aley Size, 3
+Aley Down
+
+Eli Dist, 10
+Eli Palette, ["#D97757", "#E8B87D", "#78B89A", "#89A6D6", "#D68A9E", "#C9966E"]
+Eli Idx, 1
+
+Veganos 36
+  Eli Hex, Palette[Idx]
+  Aley Color, Hex
+  Aley Move, Dist
+  Aley Turn, 95
+  Mas Dist, 6
+  Mas Idx, 1
+  Fall Idx, >, 6
+    Eli Idx, 1
+  Efraumas
+Efraumas
+
+Aley Up
+Aley Home
+Aley Color, "#FAF9F5"
+Aley Size, 10
+Aley Stamp
+
+Bob "Aley spiral complete at:", AleyX(), AleyY(), "angle:", AleyAngle()
+Peter Show

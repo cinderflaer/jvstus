@@ -1,6 +1,6 @@
 namespace jvstus
 
-priv const VERSION: str = "jvstus 0.7.0"
+priv const VERSION: str = "jvstus 0.8.0"
 
 priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     let bytes = std.bytes.of_str(s)
@@ -40,11 +40,13 @@ Keywords (Strict PascalCase, Automatic Types):
   NeuerFall <name>[, <param>...] ... Define a function (closed by Efraumas)
   Bait Rage[, <msg>...]              Crash with RuntimeError (exit code 1)
   Peter <Action>[, <expr>...]        Build and run pure-Blood Wayland/Win32 UI
+  Aley <Action>[, <expr>...]         Scratch-style pen & turtle drawing (Down/Up/Move/Turn/...)
   Import <Lib> | \"<file.jvstus>\"     Import stdlib (Math/Text/Lists/Random/Time/Color/Hash/Json/Fs/Sys) or file
 
 Builtins (Strict PascalCase):
   Len(x)  Has(col, v)  Find(list, v)  Insert(list, i, v)  Remove(col, k)
-  Keys(map)  Values(map)  Pick(a, b)  Int(x)  Str(x)  PeterVal(id)  TypeOf(x)"
+  Keys(map)  Values(map)  Pick(a, b)  Int(x)  Str(x)  PeterVal(id)  TypeOf(x)
+  AleyX()  AleyY()  AleyAngle()"
     write_stdout_line(help)
 }
 

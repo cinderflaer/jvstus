@@ -1052,7 +1052,7 @@ priv fn eval_sys(env: Env, name: str, args: Vec<Value>, line: u64) -> Value fail
     }
     if (name == "SysVersion") {
         stdlib_arity(name, args, 0, line)?
-        return .Str("0.7.0")
+        return .Str("0.8.0")
     }
     if (name == "SysCwd") {
         stdlib_arity(name, args, 0, line)?
