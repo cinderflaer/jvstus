@@ -33,7 +33,7 @@ Keywords:
   prod <var>, <rhs> | <dst>, <a>, <b> Multiply integers
   fall <cond> ... efraumas           Conditional block
   veganos <cond> ... efraumas        While or repeat-N loop block
-  efraumas                           Close innermost fall/veganos block
+  efraumas                           Close innermost fall/veganos/neuerfall block
   tom <name>[, <prompt>]             Read a line from stdin into variable
   neuerfall <name>[, <param>...] ... Define a function (closed by efraumas)"
     write_stdout_line(help)

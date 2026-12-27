@@ -20,7 +20,7 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 | `prod <var>, <rhs>` / `prod <dst>, <a>, <b>` | Multipliziert Integer (overflow-geprüft). |
 | `fall <cond>` ... `efraumas` | Bedingter Block (`bool`-Ausdruck oder `<left>, <op>, <right>`). |
 | `veganos <cond>` ... `efraumas` | Schleife: while (`bool` / Vergleich) oder repeat-N (`int >= 0`). |
-| `efraumas` | Schließt den innersten `fall`- oder `veganos`-Block. |
+| `efraumas` | Schließt den innersten `fall`-, `veganos`- oder `neuerfall`-Block. |
 | `tom <name>[, <prompt>]` | Liest eine Zeile von stdin (optional mit Prompt ohne Zeilenumbruch). |
 | `neuerfall <name>[, <param>[: <type>]...]` ... `efraumas` | Definiert eine Funktion (Aufruf als `name(a, b)` oder `name a, b`; Rückgabe mit `veg`). |
 
@@ -51,7 +51,7 @@ veg 0
 ./jvstus -v                         # Version (--version)
 ```
 
-In the REPL, type `exit`, `quit`, or send EOF to quit. Multi-line `fall`/`veganos` blocks show a `... ` continuation prompt until closed with `efraumas`. Parse and runtime errors are printed to stderr without exiting the session.
+In the REPL, type `exit`, `quit`, or send EOF to quit. Multi-line `fall`/`veganos`/`neuerfall` blocks show a `... ` continuation prompt until closed with `efraumas`. Parse and runtime errors are printed to stderr without exiting the session.
 
 ## Development (Vsection + Blood 0.0.25)
 
