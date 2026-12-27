@@ -1,11 +1,11 @@
 #!/usr/bin/env jvstus
-# jvstus Beispielprogramm
+# jvstus Beispielprogramm (Strict PascalCase v0.5)
 // Variablen definieren (typisiert und untypisiert)
-eli name: str, "Welt"
-eli count: int, 42
-eli aktiv: bool, true
-eli gruss, "Hallo"
+Eli name: Str, "Welt"
+Eli count: Int, 42
+Eli aktiv: Bool, True
+Eli gruss, "Hallo"
 
-# Ausgabe mit bob
-bob gruss, name
-bob "Zahl:", count, "Aktiv:", aktiv
+# Ausgabe mit Bob
+Bob gruss, name
+Bob "Zahl:", count, "Aktiv:", aktiv

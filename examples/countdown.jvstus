@@ -1,39 +1,39 @@
 #!/usr/bin/env jvstus
-# Countdown und Rechenbeispiel (jvstus v0.2)
-eli n: int, 5
-eli total: int, 0
+# Countdown und Rechenbeispiel (jvstus v0.5 PascalCase)
+Eli n: Int, 5
+Eli total: Int, 0
 
-veganos n, >, 0
-  bob "Countdown:", n
-  mas total, n
-  mas n, -1
-efraumas
+Veganos n, >, 0
+  Bob "Countdown:", n
+  Mas total, n
+  Mas n, -1
+Efraumas
 
-prod doubled, total, 2
-fall doubled, >=, 30
-  bob "Start!", "Summe:", total, "Doppelt:", doubled
-efraumas
+Prod doubled, total, 2
+Fall doubled, >=, 30
+  Bob "Start!", "Summe:", total, "Doppelt:", doubled
+Efraumas
 
 # Repeat-N Schleife
-eli label: str, "ja"
-mas label, "!"
-veganos 2
-  bob "Repeat:", label
-efraumas
+Eli label: Str, "ja"
+Mas label, "!"
+Veganos 2
+  Bob "Repeat:", label
+Efraumas
 
 # Scratch-style Repeat-100 Schleife
-eli sum100: int, 0
-veganos 100
-  mas sum100, 1
-efraumas
-bob "100x:", sum100
+Eli sum100: Int, 0
+Veganos 100
+  Mas sum100, 1
+Efraumas
+Bob "100x:", sum100
 
-# Scratch-style Forever Schleife (beendet mit veg)
-eli tries: int, 0
-veganos
-  mas tries, 1
-  fall tries, ==, 2
-    bob "Forever gestoppt bei:", tries
-    veg 0
-  efraumas
-efraumas
+# Scratch-style Forever Schleife (beendet mit Veg)
+Eli tries: Int, 0
+Veganos
+  Mas tries, 1
+  Fall tries, ==, 2
+    Bob "Forever gestoppt bei:", tries
+    Veg 0
+  Efraumas
+Efraumas

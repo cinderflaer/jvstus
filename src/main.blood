@@ -1,6 +1,6 @@
 namespace jvstus
 
-priv const VERSION: str = "jvstus 0.4.0"
+priv const VERSION: str = "jvstus 0.5.0"
 
 priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     let bytes = std.bytes.of_str(s)
@@ -26,24 +26,24 @@ priv fn print_usage() needs { std.sys.Stdio } {
   jvstus -h, --help       Show this help message
   jvstus -v, --version    Show version
 
-Keywords:
-  bob <expr>[, ...]                  Print space-joined values with newline
-  eli <name>[: <type>], <val>        Define or assign variable (str|int|bool|list|any)
-  eli <list>[<i>]..., <val>          Write 1-based layer/column slot (auto-grows)
-  mas <var>, <rhs> | <dst>, <a>, <b> Add ints, concat strs, or append/concat lists
-  veg [<expr>]                       Return/exit (int 0..=255 sets exit code)
-  prod <var>, <rhs> | <dst>, <a>, <b> Multiply integers
-  fall <cond> ... efraumas           Conditional block
-  veganos [<cond>] ... efraumas      Loop: forever, repeat-N (e.g. veganos 100), or while
-  efraumas                           Close innermost fall/veganos/neuerfall block
-  tom <name>[, <prompt>]             Read a line from stdin into variable
-  neuerfall <name>[, <param>...] ... Define a function (closed by efraumas)
-  bait rage[, <msg>...]              Crash with RuntimeError (exit code 1)
-  ui <action>[, <expr>...]           Build and run pure-Blood Wayland UI
+Keywords (Strict PascalCase):
+  Bob <expr>[, ...]                  Print space-joined values with newline
+  Eli <name>[: <type>], <val>        Define or assign variable (Str|Int|Bool|List|Any)
+  Eli <list>[<i>]..., <val>          Write 1-based layer/column slot (auto-grows)
+  Mas <var>, <rhs> | <dst>, <a>, <b> Add ints, concat strs, or append/concat lists
+  Veg [<expr>]                       Return/exit (Int 0..=255 sets exit code)
+  Prod <var>, <rhs> | <dst>, <a>, <b> Multiply integers
+  Fall <cond> ... Efraumas           Conditional block
+  Veganos [<cond>] ... Efraumas      Loop: forever, repeat-N (e.g. Veganos 100), or while
+  Efraumas                           Close innermost Fall/Veganos/NeuerFall block
+  Tom <name>[, <prompt>]             Read a line from stdin into variable
+  NeuerFall <name>[, <param>...] ... Define a function (closed by Efraumas)
+  Bait Rage[, <msg>...]              Crash with RuntimeError (exit code 1)
+  Peter <Action>[, <expr>...]        Build and run pure-Blood Wayland UI
 
-Builtins:
-  len(x)  has(list, v)  find(list, v)  insert(list, i, v)  remove(list, i)
-  pick(a, b)  int(x)  str(x)  ui_val(id)"
+Builtins (Strict PascalCase):
+  Len(x)  Has(list, v)  Find(list, v)  Insert(list, i, v)  Remove(list, i)
+  Pick(a, b)  Int(x)  Str(x)  PeterVal(id)"
     write_stdout_line(help)
 }
 

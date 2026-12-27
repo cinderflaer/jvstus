@@ -363,13 +363,13 @@ priv fn parse_color_or(s: str, fallback: Color) -> Color {
 }
 
 priv fn tone_color(theme: UiTheme, tone: str) -> Color {
-    if (tone == "ok" || tone == "success") {
+    if (tone == "ok" || tone == "Ok" || tone == "success" || tone == "Success") {
         theme.ok
-    } else if (tone == "warn" || tone == "warning") {
+    } else if (tone == "warn" || tone == "Warn" || tone == "warning" || tone == "Warning") {
         theme.warn
-    } else if (tone == "danger" || tone == "error" || tone == "rage") {
+    } else if (tone == "danger" || tone == "Danger" || tone == "error" || tone == "Error" || tone == "rage" || tone == "Rage") {
         theme.danger
-    } else if (tone == "accent") {
+    } else if (tone == "accent" || tone == "Accent") {
         theme.accent
     } else {
         theme.surface_alt
@@ -455,7 +455,7 @@ pub fn UiState.render(u: UiState, mut fb: Framebuffer) {
             }
             .Badge { text, tone, .. } => {
                 let bg = tone_color(theme, tone)
-                let fg = if (tone == "accent" || tone == "warn" || tone == "ok") {
+                let fg = if (tone == "accent" || tone == "Accent" || tone == "warn" || tone == "Warn" || tone == "ok" || tone == "Ok") {
                     Color.rgb(0x18, 0x17, 0x15)
                 } else {
                     theme.text

@@ -17,7 +17,7 @@ pub fn Value.display(v: Value) -> str {
     match (v) {
         .Str(s) => s.clone()
         .Int(n) => "$n"
-        .Bool(b) => if (b) { "true" } else { "false" }
+        .Bool(b) => if (b) { "True" } else { "False" }
         .List(items) => {
             let parts: Vec<str> = []
             for item in items {
@@ -495,7 +495,7 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
 }
 
 priv fn is_builtin_fn(name: str) -> bool {
-    name == "len" || name == "has" || name == "find" || name == "insert" || name == "remove" || name == "pick" || name == "int" || name == "str" || name == "ui_val"
+    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal"
 }
 
 priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
@@ -509,16 +509,16 @@ priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fail
 }
 
 priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
-    if (name == "len") {
+    if (name == "Len") {
         expect_arity(name, args, 1, line)?
         return match (args[0]) {
             .List(items) => .Int(items.len().to_i64())
             .Str(s) => .Int(str_char_count(s).to_i64())
-            .Int(_) => fail RuntimeError { line: line, message: "len() expects list or str, got int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "len() expects list or str, got bool" }
+            .Int(_) => fail RuntimeError { line: line, message: "Len() expects List or Str, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Len() expects List or Str, got Bool" }
         }
     }
-    if (name == "has") {
+    if (name == "Has") {
         expect_arity(name, args, 2, line)?
         return match (args[0]) {
             .List(items) => {
@@ -532,12 +532,12 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
                 }
                 .Bool(found)
             }
-            .Str(_) => fail RuntimeError { line: line, message: "has() expects list as first argument, got str" }
-            .Int(_) => fail RuntimeError { line: line, message: "has() expects list as first argument, got int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "has() expects list as first argument, got bool" }
+            .Str(_) => fail RuntimeError { line: line, message: "Has() expects List as first argument, got Str" }
+            .Int(_) => fail RuntimeError { line: line, message: "Has() expects List as first argument, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Has() expects List as first argument, got Bool" }
         }
     }
-    if (name == "find") {
+    if (name == "Find") {
         expect_arity(name, args, 2, line)?
         return match (args[0]) {
             .List(items) => {
@@ -551,24 +551,24 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
                 }
                 .Int(found_idx)
             }
-            .Str(_) => fail RuntimeError { line: line, message: "find() expects list as first argument, got str" }
-            .Int(_) => fail RuntimeError { line: line, message: "find() expects list as first argument, got int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "find() expects list as first argument, got bool" }
+            .Str(_) => fail RuntimeError { line: line, message: "Find() expects List as first argument, got Str" }
+            .Int(_) => fail RuntimeError { line: line, message: "Find() expects List as first argument, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Find() expects List as first argument, got Bool" }
         }
     }
-    if (name == "insert") {
+    if (name == "Insert") {
         expect_arity(name, args, 3, line)?
         let idx: i64 = match (args[1]) {
             .Int(n) => n
-            .Str(_) => fail RuntimeError { line: line, message: "insert() index must be int, got str" }
-            .Bool(_) => fail RuntimeError { line: line, message: "insert() index must be int, got bool" }
-            .List(_) => fail RuntimeError { line: line, message: "insert() index must be int, got list" }
+            .Str(_) => fail RuntimeError { line: line, message: "Insert() index must be Int, got Str" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Insert() index must be Int, got Bool" }
+            .List(_) => fail RuntimeError { line: line, message: "Insert() index must be Int, got List" }
         }
         return match (args[0]) {
             .List(items) => {
                 let max_pos = (items.len() + 1).to_i64()
                 if (idx < 1 || idx > max_pos) {
-                    fail RuntimeError { line: line, message: "insert() index $idx out of range (1..=$max_pos)" }
+                    fail RuntimeError { line: line, message: "Insert() index $idx out of range (1..=$max_pos)" }
                 }
                 let at = (idx - 1).to_u64()
                 let out: Vec<Value> = []
@@ -583,24 +583,24 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
                 }
                 .List(out)
             }
-            .Str(_) => fail RuntimeError { line: line, message: "insert() expects list as first argument, got str" }
-            .Int(_) => fail RuntimeError { line: line, message: "insert() expects list as first argument, got int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "insert() expects list as first argument, got bool" }
+            .Str(_) => fail RuntimeError { line: line, message: "Insert() expects List as first argument, got Str" }
+            .Int(_) => fail RuntimeError { line: line, message: "Insert() expects List as first argument, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Insert() expects List as first argument, got Bool" }
         }
     }
-    if (name == "remove") {
+    if (name == "Remove") {
         expect_arity(name, args, 2, line)?
         let idx: i64 = match (args[1]) {
             .Int(n) => n
-            .Str(_) => fail RuntimeError { line: line, message: "remove() index must be int, got str" }
-            .Bool(_) => fail RuntimeError { line: line, message: "remove() index must be int, got bool" }
-            .List(_) => fail RuntimeError { line: line, message: "remove() index must be int, got list" }
+            .Str(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got Str" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got Bool" }
+            .List(_) => fail RuntimeError { line: line, message: "Remove() index must be Int, got List" }
         }
         return match (args[0]) {
             .List(items) => {
                 let max_pos = items.len().to_i64()
                 if (idx < 1 || idx > max_pos) {
-                    fail RuntimeError { line: line, message: "remove() index $idx out of range (1..=$max_pos)" }
+                    fail RuntimeError { line: line, message: "Remove() index $idx out of range (1..=$max_pos)" }
                 }
                 let skip = (idx - 1).to_u64()
                 let out: Vec<Value> = []
@@ -611,53 +611,53 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
                 }
                 .List(out)
             }
-            .Str(_) => fail RuntimeError { line: line, message: "remove() expects list as first argument, got str" }
-            .Int(_) => fail RuntimeError { line: line, message: "remove() expects list as first argument, got int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "remove() expects list as first argument, got bool" }
+            .Str(_) => fail RuntimeError { line: line, message: "Remove() expects List as first argument, got Str" }
+            .Int(_) => fail RuntimeError { line: line, message: "Remove() expects List as first argument, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Remove() expects List as first argument, got Bool" }
         }
     }
-    if (name == "pick") {
+    if (name == "Pick") {
         expect_arity(name, args, 2, line)?
         let a: i64 = match (args[0]) {
             .Int(n) => n
-            .Str(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got str" }
-            .Bool(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got bool" }
-            .List(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got list" }
+            .Str(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Str" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Bool" }
+            .List(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got List" }
         }
         let b: i64 = match (args[1]) {
             .Int(n) => n
-            .Str(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got str" }
-            .Bool(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got bool" }
-            .List(_) => fail RuntimeError { line: line, message: "pick() expects int arguments, got list" }
+            .Str(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Str" }
+            .Bool(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got Bool" }
+            .List(_) => fail RuntimeError { line: line, message: "Pick() expects Int arguments, got List" }
         }
         return .Int(pick_random(mut env, a, b))
     }
-    if (name == "int") {
+    if (name == "Int") {
         expect_arity(name, args, 1, line)?
         return match (args[0]) {
             .Int(n) => .Int(n)
             .Bool(b) => .Int(if (b) { 1 } else { 0 })
             .Str(s) => {
                 let n = std.num.parse_i64(s.trim()) catch {
-                    Malformed { .. } => fail RuntimeError { line: line, message: "int() cannot parse '$s' as integer" }
-                    std.Overflow { .. } => fail RuntimeError { line: line, message: "int() overflow parsing '$s'" }
+                    Malformed { .. } => fail RuntimeError { line: line, message: "Int() cannot parse '$s' as integer" }
+                    std.Overflow { .. } => fail RuntimeError { line: line, message: "Int() overflow parsing '$s'" }
                 }
                 .Int(n)
             }
-            .List(_) => fail RuntimeError { line: line, message: "int() cannot convert list to int" }
+            .List(_) => fail RuntimeError { line: line, message: "Int() cannot convert List to Int" }
         }
     }
-    if (name == "str") {
+    if (name == "Str") {
         expect_arity(name, args, 1, line)?
         return .Str(args[0].display())
     }
-    if (name == "ui_val") {
+    if (name == "PeterVal") {
         expect_arity(name, args, 1, line)?
         let id = match (args[0]) {
             .Str(s) => s.clone()
-            .Int(_) => fail RuntimeError { line: line, message: "ui_val() expects widget id string, got int" }
-            .Bool(_) => fail RuntimeError { line: line, message: "ui_val() expects widget id string, got bool" }
-            .List(_) => fail RuntimeError { line: line, message: "ui_val() expects widget id string, got list" }
+            .Int(_) => fail RuntimeError { line: line, message: "PeterVal() expects widget id String, got Int" }
+            .Bool(_) => fail RuntimeError { line: line, message: "PeterVal() expects widget id String, got Bool" }
+            .List(_) => fail RuntimeError { line: line, message: "PeterVal() expects widget id String, got List" }
         }
         return match (env.ui.get_str_value(id)) {
             .Some(arg) => match (arg) {
@@ -666,7 +666,7 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
                 .Bool(b) => .Bool(b)
                 .None => fail RuntimeError { line: line, message: "widget '$id' has no readable value" }
             }
-            .None => fail RuntimeError { line: line, message: "unknown UI widget '$id'" }
+            .None => fail RuntimeError { line: line, message: "unknown Peter widget '$id'" }
         }
     }
     fail RuntimeError { line: line, message: "undefined function '$name'" }
@@ -826,7 +826,7 @@ priv fn expect_ui_str(vals: Vec<Value>, idx: u64, action_name: str, line: u64) -
     match (vals[idx]) {
         .Str(s) => s.clone()
         .Int(n) => "$n"
-        .Bool(b) => if (b) { "true" } else { "false" }
+        .Bool(b) => if (b) { "True" } else { "False" }
         .List(_) => fail RuntimeError { line: line, message: "ui $action_name: expected string argument" }
     }
 }
@@ -905,12 +905,12 @@ priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u
             let h = if (h_i < 180) { 180 } else { h_i.to_u64() }
             let dark = if (n == 4) {
                 let mode = expect_ui_str(vals, 3, "window", line)?
-                if (mode == "light") {
+                if (mode == "Light" || mode == "light") {
                     false
-                } else if (mode == "dark") {
+                } else if (mode == "Dark" || mode == "dark") {
                     true
                 } else {
-                    fail RuntimeError { line: line, message: "ui window theme must be 'dark' or 'light', got '$mode'" }
+                    fail RuntimeError { line: line, message: "Ui Window theme must be 'Dark' or 'Light', got '$mode'" }
                 }
             } else {
                 true
@@ -975,7 +975,7 @@ priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u
             }
             let id = expect_ui_str(vals, 0, "badge", line)?
             let text = expect_ui_str(vals, 1, "badge", line)?
-            let tone = if (n == 3) { expect_ui_str(vals, 2, "badge", line)? } else { "neutral" }
+            let tone = if (n == 3) { expect_ui_str(vals, 2, "Badge", line)? } else { "Neutral" }
             env.ui.upsert_widget(.Badge { id: id, text: text, tone: tone })
         }
         .ListView => {
@@ -1047,7 +1047,7 @@ priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u
             let found = match (v) {
                 .Str(s) => env.ui.set_text_or_value(id, s.clone(), .None, .None, .None, 0)
                 .Int(iv) => env.ui.set_text_or_value(id, "$iv", .Some(iv), .None, .None, 0)
-                .Bool(bv) => env.ui.set_text_or_value(id, if (bv) { "true" } else { "false" }, .None, .Some(bv), .None, 0)
+                .Bool(bv) => env.ui.set_text_or_value(id, if (bv) { "True" } else { "False" }, .None, .Some(bv), .None, 0)
                 .List(_) => {
                     let rows = list_to_layer_rows(v, "set", line)?
                     let total = list_total_len(v)
@@ -1161,7 +1161,7 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
             match (kind) {
                 .Rage => {
                     if (args.len() == 0) {
-                        fail RuntimeError { line: line, message: "bait rage" }
+                        fail RuntimeError { line: line, message: "Bait Rage" }
                     }
                     let parts: Vec<str> = []
                     for arg in args {
@@ -1169,7 +1169,7 @@ priv fn eval_stmt_collect(mut env: Env, stmt: Stmt, mut out: Vec<str>) fails { R
                         parts.push(val.display())
                     }
                     let msg = std.text.join(parts, " ")
-                    fail RuntimeError { line: line, message: "bait rage: $msg" }
+                    fail RuntimeError { line: line, message: "Bait Rage: $msg" }
                 }
             }
         }
@@ -1535,7 +1535,7 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
             match (kind) {
                 .Rage => {
                     if (args.len() == 0) {
-                        fail RuntimeError { line: line, message: "bait rage" }
+                        fail RuntimeError { line: line, message: "Bait Rage" }
                     }
                     let parts: Vec<str> = []
                     for arg in args {
@@ -1543,7 +1543,7 @@ pub fn eval_stmt_io(mut env: Env, stmt: Stmt, mut pending: std.bytes.Bytes, live
                         parts.push(val.display())
                     }
                     let msg = std.text.join(parts, " ")
-                    fail RuntimeError { line: line, message: "bait rage: $msg" }
+                    fail RuntimeError { line: line, message: "Bait Rage: $msg" }
                 }
             }
         }

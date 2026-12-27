@@ -1,28 +1,28 @@
 #!/usr/bin/env jvstus
-# Listen, 1-basierte Ebenen & Spalten (jvstus v0.3)
+# Lists, 1-based layers & columns (jvstus v0.5 PascalCase)
 
-eli regal: list, []
-eli regal[23], "Hallo Ebene 23"
-bob "Ebene 23:", regal[23]
-bob "Leere Ebene 1:", regal[1]
-bob "Laenge:", len(regal)
+Eli regal: List, []
+Eli regal[23], "Hallo Ebene 23"
+Bob "Ebene 23:", regal[23]
+Bob "Leere Ebene 1:", regal[1]
+Bob "Laenge:", Len(regal)
 
-eli welt: list, []
-eli welt[23][4], "Diamant"
-bob "Ebene 23, Spalte 4:", welt[23][4]
-bob "Leerer Slot 5x5:", welt[5][5]
+Eli welt: List, []
+Eli welt[23][4], "Diamant"
+Bob "Ebene 23, Spalte 4:", welt[23][4]
+Bob "Leerer Slot 5x5:", welt[5][5]
 
-eli rucksack: list, ["Brot", "Apfel"]
-mas rucksack, "Kompass"
-bob "Rucksack:", rucksack
-bob "Hat Apfel:", has(rucksack, "Apfel")
-bob "Position Kompass:", find(rucksack, "Kompass")
+Eli rucksack: List, ["Brot", "Apfel"]
+Mas rucksack, "Kompass"
+Bob "Rucksack:", rucksack
+Bob "Hat Apfel:", Has(rucksack, "Apfel")
+Bob "Position Kompass:", Find(rucksack, "Kompass")
 
-eli sortiert: list, insert(rucksack, 1, "Karte")
-bob "Nach insert:", sortiert
-eli ohne_brot: list, remove(sortiert, 2)
-bob "Nach remove:", ohne_brot
+Eli sortiert: List, Insert(rucksack, 1, "Karte")
+Bob "Nach Insert:", sortiert
+Eli ohne_brot: List, Remove(sortiert, 2)
+Bob "Nach Remove:", ohne_brot
 
-bob "Wuerfel (1..6):", pick(1, 6)
-bob "Zeichen 1 von Äpfel:", "Äpfel"[1], "Laenge:", len("Äpfel")
-veg 0
+Bob "Wuerfel (1..6):", Pick(1, 6)
+Bob "Zeichen 1 von Äpfel:", "Äpfel"[1], "Laenge:", Len("Äpfel")
+Veg 0
