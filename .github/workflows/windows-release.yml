@@ -1,0 +1,169 @@
+name: Windows Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and upload (e.g. v0.5.0)"
+        required: true
+        default: "v0.5.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    env:
+      BLOOD_VERSION: "0.0.25"
+      BLOOD_WIN_SHA256: "5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914"
+    steps:
+      - name: Resolve tag and version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if (-not $tag) { $tag = "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart("v")
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "ver=$ver" >> $env:GITHUB_OUTPUT
+          Write-Host "Building jvstus $tag (version $ver)"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Set up MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install and verify Blood 0.0.25 Windows toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = "$env:TEMP\blood-$env:BLOOD_VERSION-windows-x86_64.zip"
+          $url = "https://github.com/anomalyco/blood/releases/download/v$env:BLOOD_VERSION/blood-$env:BLOOD_VERSION-windows-x86_64.zip"
+          Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+          if ($hash -ne $env:BLOOD_WIN_SHA256) {
+            throw "Blood ZIP SHA-256 mismatch: expected $env:BLOOD_WIN_SHA256, got $hash"
+          }
+          if (Test-Path "C:\blood") { Remove-Item -Recurse -Force "C:\blood" }
+          New-Item -ItemType Directory -Path "C:\blood" | Out-Null
+          Expand-Archive -Path $zip -DestinationPath "C:\blood" -Force
+          if (-not (Test-Path "C:\blood\blood.exe")) {
+            $nested = Get-ChildItem -Path "C:\blood" -Filter "blood.exe" -Recurse | Select-Object -First 1
+            if (-not $nested) { throw "blood.exe not found in extracted archive" }
+            $srcRoot = $nested.Directory.FullName
+            Move-Item -Path "$srcRoot\*" -Destination "C:\blood" -Force
+          }
+          "BLOOD_TOOLCHAIN=local" >> $env:GITHUB_ENV
+          "BLOOD_STD_STORE=C:\blood\std-store" >> $env:GITHUB_ENV
+          "BLOOD_CC=clang" >> $env:GITHUB_ENV
+          "C:\blood" >> $env:GITHUB_PATH
+          clang --version
+          lld-link --version
+          C:\blood\blood.exe --version
+
+      - name: Check, test, and build release binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
+          C:\blood\blood.exe check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          C:\blood\blood.exe test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          C:\blood\blood.exe build jvstus.main --release -o dist\jvstus.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke test Windows binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = & .\dist\jvstus.exe -v
+          Write-Host "version: $ver"
+          if ($ver -notmatch "jvstus") { throw "Unexpected version output: $ver" }
+          & .\dist\jvstus.exe examples\hello.jvstus
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\dist\jvstus.exe examples\layers.jvstus
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $code = Get-Content -Raw examples\ui_demo.jvstus
+          $req = @{ code = $code; stdin = @(); events = @(@{ type = "click"; id = "btn_plus" }); seed = 42 } | ConvertTo-Json -Compress -Depth 4
+          $resp = $req | & .\dist\jvstus.exe --web-json
+          Write-Host "web-json: $resp"
+          if ($resp -notmatch '"ok":true' -or $resp -notmatch 'Count: 1') {
+            throw "Unexpected --web-json output: $resp"
+          }
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = "${{ steps.meta.outputs.ver }}"
+          $stage = "dist\portable"
+          if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+          New-Item -ItemType Directory -Path "$stage\examples" -Force | Out-Null
+          Copy-Item dist\jvstus.exe $stage\
+          Copy-Item LICENSE $stage\
+          Copy-Item README.md $stage\
+          Copy-Item examples\*.jvstus $stage\examples\
+          $zipPath = "dist\jvstus-$ver-windows-x86_64.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath $zipPath -Force
+          Remove-Item -Recurse -Force $stage
+
+      - name: Build NSIS setup installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = "${{ steps.meta.outputs.ver }}"
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue)?.Source
+          if (-not $makensis) {
+            if (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe") {
+              $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+            } else {
+              choco install nsis -y --no-progress
+              $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+            }
+          }
+          & $makensis "/DVERSION=$ver" "/DOUTFILE=..\..\dist\jvstus-$ver-windows-x86_64-setup.exe" "installer\windows\jvstus.nsi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = "${{ steps.meta.outputs.ver }}"
+          $files = @(
+            "jvstus-$ver-windows-x86_64-setup.exe",
+            "jvstus-$ver-windows-x86_64.zip"
+          )
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash -Algorithm SHA256 -Path "dist\$f").Hash.ToLowerInvariant()
+            "$h  $f"
+          }
+          $lines | Set-Content -Encoding ascii -Path "dist\SHA256SUMS.txt"
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: Upload Windows assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $ver = "${{ steps.meta.outputs.ver }}"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "jvstus $tag" --notes "jvstus $tag release with Windows installer and portable build."
+          }
+          gh release upload $tag `
+            "dist\jvstus-$ver-windows-x86_64-setup.exe" `
+            "dist\jvstus-$ver-windows-x86_64.zip" `
+            "dist\SHA256SUMS.txt" `
+            --clobber

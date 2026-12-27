@@ -59,6 +59,16 @@ yay -S jvstus
 paru -S jvstus
 ```
 
+## Windows
+
+- **Setup Installer (recommended):** [jvstus-0.5.0-windows-x86_64-setup.exe](https://github.com/cinderflaer/jvstus/releases/download/v0.5.0/jvstus-0.5.0-windows-x86_64-setup.exe) (per-user install, adds `PATH`, registers `.jvstus`, Start Menu shortcuts, uninstaller).
+- **Portable ZIP:** [jvstus-0.5.0-windows-x86_64.zip](https://github.com/cinderflaer/jvstus/releases/download/v0.5.0/jvstus-0.5.0-windows-x86_64.zip)
+- **PowerShell one-liner (SHA-256 verified):**
+
+```powershell
+irm https://raw.githubusercontent.com/cinderflaer/jvstus/main/installer/windows/install.ps1 | iex
+```
+
 ## CLI Usage
 
 ```sh
