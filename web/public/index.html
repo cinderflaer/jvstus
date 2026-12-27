@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>jvstus v0.7 — Online Interpreter</title>
-    <link rel="stylesheet" href="/style.css?v=0.7.0" />
+    <link rel="stylesheet" href="/style.css?v=0.7.1" />
   </head>
   <body>
     <header class="topbar">
@@ -234,9 +234,29 @@
           </div>
         </section>
 
-        <section class="pane console-pane" aria-label="Console output">
+        <section class="pane console-pane" aria-label="Console output and room chat">
           <div class="pane-header">
-            <span class="pane-title">Console Output</span>
+            <div class="pane-tabs" role="tablist" aria-label="Console or Chat">
+              <button
+                id="tab-console"
+                class="pane-tab active"
+                type="button"
+                role="tab"
+                aria-selected="true"
+              >
+                Console
+              </button>
+              <button
+                id="tab-chat"
+                class="pane-tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                Chat
+                <span class="tab-badge" id="chat-badge" hidden>0</span>
+              </button>
+            </div>
             <div class="console-metrics">
               <span class="metric-pill" id="ran-by-pill" hidden></span>
               <span class="metric-pill" id="event-count" hidden>0 events</span>
@@ -247,16 +267,33 @@
           <div class="console-body" id="console-body" role="status" aria-live="polite">
             <div class="console-placeholder">Press Run (Ctrl+Enter) to execute script.jvstus.</div>
           </div>
+          <div class="chat-panel" id="chat-panel" hidden>
+            <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
+            <form class="chat-form" id="chat-form">
+              <input
+                id="chat-input"
+                class="chat-input"
+                type="text"
+                maxlength="1000"
+                autocomplete="off"
+                placeholder="Message room..."
+                aria-label="Chat message"
+              />
+              <button id="chat-send-btn" class="btn btn-primary chat-send-btn" type="submit">
+                Send
+              </button>
+            </form>
+          </div>
         </section>
       </section>
     </main>
 
     <section class="docs-view" id="docs-view" aria-label="Documentation" hidden></section>
 
-    <script src="/highlight.js?v=0.7.0"></script>
-    <script src="/autocorrect.js?v=0.7.0"></script>
-    <script src="/collab.js?v=0.7.0"></script>
-    <script src="/docs.js?v=0.7.0"></script>
-    <script src="/app.js?v=0.7.0"></script>
+    <script src="/highlight.js?v=0.7.1"></script>
+    <script src="/autocorrect.js?v=0.7.1"></script>
+    <script src="/collab.js?v=0.7.1"></script>
+    <script src="/docs.js?v=0.7.1"></script>
+    <script src="/app.js?v=0.7.1"></script>
   </body>
 </html>

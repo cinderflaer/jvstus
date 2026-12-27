@@ -232,6 +232,14 @@ Bob "Unreachable"`,
   const previewBody = document.getElementById("preview-body");
   const previewMeta = document.getElementById("preview-meta");
   const consoleBody = document.getElementById("console-body");
+  const tabConsoleBtn = document.getElementById("tab-console");
+  const tabChatBtn = document.getElementById("tab-chat");
+  const chatBadge = document.getElementById("chat-badge");
+  const chatPanel = document.getElementById("chat-panel");
+  const chatMessagesEl = document.getElementById("chat-messages");
+  const chatForm = document.getElementById("chat-form");
+  const chatInput = document.getElementById("chat-input");
+  const chatSendBtn = document.getElementById("chat-send-btn");
   const exitPill = document.getElementById("exit-pill");
   const ranByPill = document.getElementById("ran-by-pill");
   const durationEl = document.getElementById("duration-ms");
@@ -282,6 +290,10 @@ Bob "Unreachable"`,
       copied: "Copied!",
       leave: "Leave",
       ranBy: "Ran by",
+      chatPlaceholder: "Message room...",
+      chatSolo: "Create or join a room to chat live with friends (and AI).",
+      chatEmpty: "No messages yet. Say hi!",
+      send: "Send",
     },
     de: {
       tagline: "esoterische Blödsinn-Skriptsprache",
@@ -300,6 +312,10 @@ Bob "Unreachable"`,
       copied: "Kopiert!",
       leave: "Verlassen",
       ranBy: "Ausgeführt von",
+      chatPlaceholder: "Nachricht an Raum...",
+      chatSolo: "Erstelle oder betritt einen Raum, um live zu chatten (auch mit AI).",
+      chatEmpty: "Noch keine Nachrichten. Sag hallo!",
+      send: "Senden",
     },
   };
 
@@ -345,6 +361,9 @@ Bob "Unreachable"`,
     if (collabJoinBtn) collabJoinBtn.textContent = s.join;
     if (collabCopyBtn) collabCopyBtn.textContent = s.copyLink;
     if (collabLeaveBtn) collabLeaveBtn.textContent = s.leave;
+    if (chatInput) chatInput.placeholder = s.chatPlaceholder;
+    if (chatSendBtn) chatSendBtn.textContent = s.send;
+    renderChatMessages();
     scheduleDiagnostics();
 
     langDeBtn?.classList.toggle("active", currentLang === "de");
@@ -1152,6 +1171,102 @@ Bob "Unreachable"`,
     }
   }
 
+  let chatMessages = [];
+  let unreadChat = 0;
+  let activeBottomTab = "console";
+
+  function formatChatTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts);
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  function renderChatBadge() {
+    if (!chatBadge) return;
+    if (unreadChat <= 0) {
+      chatBadge.hidden = true;
+      return;
+    }
+    chatBadge.hidden = false;
+    chatBadge.textContent = String(unreadChat);
+  }
+
+  function renderChatMessages() {
+    if (!chatMessagesEl) return;
+    const inRoom = Boolean(collab && collab.isConnected());
+    if (chatInput) chatInput.disabled = !inRoom;
+    if (chatSendBtn) chatSendBtn.disabled = !inRoom;
+
+    chatMessagesEl.replaceChildren();
+    if (!inRoom) {
+      const p = document.createElement("div");
+      p.className = "chat-empty";
+      p.textContent = UI_STRINGS[currentLang].chatSolo;
+      chatMessagesEl.appendChild(p);
+      return;
+    }
+
+    if (chatMessages.length === 0) {
+      const p = document.createElement("div");
+      p.className = "chat-empty";
+      p.textContent = UI_STRINGS[currentLang].chatEmpty;
+      chatMessagesEl.appendChild(p);
+      return;
+    }
+
+    for (const m of chatMessages) {
+      const box = document.createElement("div");
+      box.className = "chat-msg";
+      box.style.borderLeftColor = m.color || "#D97757";
+
+      const meta = document.createElement("div");
+      meta.className = "chat-meta";
+
+      const sender = document.createElement("span");
+      sender.className = "chat-sender";
+      sender.textContent = String(m.sender || "Guest");
+      meta.appendChild(sender);
+
+      if (m.role === "agent") {
+        const ai = document.createElement("span");
+        ai.className = "ai-badge";
+        ai.textContent = "AI";
+        meta.appendChild(ai);
+      }
+
+      const time = document.createElement("span");
+      time.className = "chat-time";
+      time.textContent = formatChatTime(m.ts);
+      meta.appendChild(time);
+
+      const text = document.createElement("p");
+      text.className = "chat-text";
+      text.textContent = String(m.text || "");
+
+      box.append(meta, text);
+      chatMessagesEl.appendChild(box);
+    }
+
+    chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+  }
+
+  function setBottomTab(tab) {
+    activeBottomTab = tab === "chat" ? "chat" : "console";
+    const isChat = activeBottomTab === "chat";
+    if (consoleBody) consoleBody.hidden = isChat;
+    if (chatPanel) chatPanel.hidden = !isChat;
+    tabConsoleBtn?.classList.toggle("active", !isChat);
+    tabChatBtn?.classList.toggle("active", isChat);
+    tabConsoleBtn?.setAttribute("aria-selected", !isChat ? "true" : "false");
+    tabChatBtn?.setAttribute("aria-selected", isChat ? "true" : "false");
+    if (isChat) {
+      unreadChat = 0;
+      renderChatBadge();
+      renderChatMessages();
+      chatInput?.focus();
+    }
+  }
+
   function renderPeerBadges(peers, clientId, forcePeerId) {
     lastPeers = Array.isArray(peers) ? peers : [];
     myPeerId = clientId || myPeerId;
@@ -1163,7 +1278,14 @@ Bob "Unreachable"`,
         chip.className = "peer-chip";
         chip.style.borderLeftColor = p.color || "#D97757";
         const suffix = p.id === clientId ? " (you)" : "";
-        chip.textContent = `${p.name}${suffix} · L${p.line || 1}`;
+        chip.append(`${p.name}${suffix} · L${p.line || 1}`);
+        if (p.isAgent) {
+          const ai = document.createElement("span");
+          ai.className = "ai-badge";
+          ai.style.marginLeft = "4px";
+          ai.textContent = "AI";
+          chip.appendChild(ai);
+        }
         collabPeersEl.appendChild(chip);
       }
     }
@@ -1210,6 +1332,12 @@ Bob "Unreachable"`,
               vfs = data.fs;
               saveLocalVfs();
               renderFsExplorer();
+            }
+            if (Array.isArray(data.chat)) {
+              chatMessages = data.chat;
+              unreadChat = 0;
+              renderChatBadge();
+              renderChatMessages();
             }
             if (Array.isArray(data.events)) {
               events = data.events;
@@ -1268,6 +1396,19 @@ Bob "Unreachable"`,
             renderFsExplorer();
           }
         },
+        onChat: (msg) => {
+          if (!msg || typeof msg !== "object") return;
+          if (!chatMessages.some((m) => m.seq === msg.seq)) {
+            chatMessages.push(msg);
+            if (chatMessages.length > 100) chatMessages = chatMessages.slice(-100);
+          }
+          if (activeBottomTab !== "chat") {
+            unreadChat += 1;
+            renderChatBadge();
+          } else {
+            renderChatMessages();
+          }
+        },
         onRemoteRun: (data) => {
           if (!data || !data.result) return;
           isApplyingRemote = true;
@@ -1280,6 +1421,12 @@ Bob "Unreachable"`,
               vfs = data.fs;
               saveLocalVfs();
               renderFsExplorer();
+            }
+            if (Array.isArray(data.chat)) {
+              chatMessages = data.chat;
+              unreadChat = 0;
+              renderChatBadge();
+              renderChatMessages();
             }
             if (typeof data.code === "string" && data.code !== editor.value) {
               const oldPos = editor.selectionStart || 0;
@@ -1726,6 +1873,10 @@ Bob "Unreachable"`,
   collabLeaveBtn?.addEventListener("click", () => {
     if (!collab) return;
     collab.leave();
+    chatMessages = [];
+    unreadChat = 0;
+    renderChatBadge();
+    renderChatMessages();
     if (ranByPill) ranByPill.hidden = true;
   });
 
@@ -1772,6 +1923,19 @@ Bob "Unreachable"`,
 
   tabUiBtn?.addEventListener("click", () => setRightTab("ui"));
   tabFsBtn?.addEventListener("click", () => setRightTab("fs"));
+  tabConsoleBtn?.addEventListener("click", () => setBottomTab("console"));
+  tabChatBtn?.addEventListener("click", () => setBottomTab("chat"));
+
+  chatForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!collab || !collab.isConnected() || !chatInput) return;
+    const text = chatInput.value.trim();
+    if (!text) return;
+    chatInput.value = "";
+    try {
+      await collab.sendChat(text);
+    } catch {}
+  });
 
   fsEditor?.addEventListener("input", () => {
     if (!activeFsPath) return;

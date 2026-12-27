@@ -193,6 +193,13 @@
         } catch {}
       });
 
+      source.addEventListener("chat", (e) => {
+        try {
+          const msg = JSON.parse(e.data);
+          if (callbacks.onChat) callbacks.onChat(msg);
+        } catch {}
+      });
+
       source.onerror = () => {
         if (es !== source) return;
         setStatus("connecting");
@@ -287,6 +294,22 @@
       } catch {}
     }
 
+    async function sendChat(text) {
+      if (!roomId) return null;
+      const clean = String(text || "").trim();
+      if (!clean) return null;
+      const res = await fetch(`/api/room/${encodeURIComponent(roomId)}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client: clientId,
+          name,
+          text: clean,
+        }),
+      });
+      return res.json();
+    }
+
     async function runInRoom(payload) {
       if (!roomId) return null;
       const res = await fetch(`/api/room/${encodeURIComponent(roomId)}/run`, {
@@ -320,6 +343,7 @@
       generateRoomId,
       pushUpdate,
       pushFs,
+      sendChat,
       sendCursor,
       runInRoom,
       getShareUrl,

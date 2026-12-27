@@ -1,4 +1,5 @@
 import http from "node:http";
+import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -38,18 +39,55 @@ const DEFAULT_VFS = {
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_RUN = 60;
 const RATE_MAX_SYNC = 2400;
+const RATE_MAX_CHAT = 120;
 const runRateBuckets = new Map();
 const syncRateBuckets = new Map();
+const chatRateBuckets = new Map();
 
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]{2,32}$/;
 const CLIENT_ID_RE = /^[a-zA-Z0-9_-]{4,48}$/;
 const MAX_ROOMS = 256;
 const MAX_PEERS_PER_ROOM = 16;
+const MAX_CHAT_HISTORY = 100;
+const MAX_CHAT_CHARS = 1000;
 const ROOM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SSE_HEARTBEAT_MS = 20 * 1000;
 const ROOMS_FILE =
   process.env.ROOMS_FILE || path.resolve(__dirname, "../data/rooms.json");
+const AGENT_TOKEN_FILE =
+  process.env.AGENT_TOKEN_FILE || path.resolve(__dirname, "../data/agent.token");
 let roomsSaveTimer = null;
+
+function loadOrCreateAgentToken() {
+  if (typeof process.env.AGENT_TOKEN === "string" && process.env.AGENT_TOKEN.trim().length >= 16) {
+    return process.env.AGENT_TOKEN.trim();
+  }
+  try {
+    if (fs.existsSync(AGENT_TOKEN_FILE)) {
+      const existing = fs.readFileSync(AGENT_TOKEN_FILE, "utf8").trim();
+      if (existing.length >= 16) return existing;
+    }
+    const dir = path.dirname(AGENT_TOKEN_FILE);
+    fs.mkdirSync(dir, { recursive: true });
+    const generated = crypto.randomBytes(32).toString("hex");
+    fs.writeFileSync(AGENT_TOKEN_FILE, `${generated}\n`, { mode: 0o600, encoding: "utf8" });
+    return generated;
+  } catch (err) {
+    console.error("Failed to persist agent token:", err?.message || err);
+    return crypto.randomBytes(32).toString("hex");
+  }
+}
+
+const AGENT_TOKEN = loadOrCreateAgentToken();
+
+function isAgentRequest(req) {
+  const provided = req.headers["x-agent-token"];
+  if (typeof provided !== "string" || !provided) return false;
+  const a = Buffer.from(provided.trim(), "utf8");
+  const b = Buffer.from(AGENT_TOKEN, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 const PEER_COLORS = [
   "#D97757",
@@ -369,6 +407,8 @@ function serializeRoomForDisk(room) {
     fs: room.fs,
     seed: room.seed,
     events: room.events,
+    chat: room.chat,
+    nextChatSeq: room.nextChatSeq,
     lastRun: room.lastRun,
     lastRanBy: room.lastRanBy,
     lastActivity: room.lastActivity || Date.now(),
@@ -427,6 +467,8 @@ function loadRoomsSync() {
         fs: fsRes.error || fsRes.value === null ? { ...DEFAULT_VFS } : fsRes.value,
         seed: Number.isFinite(entry.seed) ? Math.trunc(entry.seed) : 421337,
         events: Array.isArray(entry.events) ? entry.events.slice(0, MAX_EVENTS) : [],
+        chat: Array.isArray(entry.chat) ? entry.chat.slice(-MAX_CHAT_HISTORY) : [],
+        nextChatSeq: Number(entry.nextChatSeq) || 1,
         lastRun: entry.lastRun || null,
         lastRanBy: typeof entry.lastRanBy === "string" ? entry.lastRanBy : null,
         nextColorIdx: 0,
@@ -483,6 +525,8 @@ function getOrCreateRoom(roomId) {
     fs: { ...DEFAULT_VFS },
     seed: 421337,
     events: [],
+    chat: [],
+    nextChatSeq: 1,
     lastRun: null,
     lastRanBy: null,
     nextColorIdx: 0,
@@ -503,6 +547,7 @@ function serializePeers(room) {
       color: p.color,
       line: p.line,
       col: p.col,
+      isAgent: Boolean(p.isAgent),
     });
   }
   return list;
@@ -616,6 +661,8 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
   if (req.method === "GET" && action === "stream") {
     const clientId = parsedUrl.searchParams.get("client") || "";
     const name = sanitizeName(parsedUrl.searchParams.get("name"));
+    const isAgent =
+      parsedUrl.searchParams.get("role") === "agent" && isAgentRequest(req);
 
     if (!CLIENT_ID_RE.test(clientId)) {
       sendJson(res, 400, { ok: false, error: "Invalid client id" });
@@ -658,9 +705,10 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
 
     const peer = {
       name,
-      color,
+      color: isAgent ? "#D97757" : color,
       line: existing ? existing.line : 1,
       col: existing ? existing.col : 1,
+      isAgent,
       res,
     };
     room.peers.set(clientId, peer);
@@ -675,10 +723,11 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
       fs: room.fs,
       seed: room.seed,
       events: room.events,
+      chat: room.chat,
       lastRun: room.lastRun,
       lastRanBy: room.lastRanBy,
       peers: serializePeers(room),
-      you: { id: clientId, name, color },
+      you: { id: clientId, name, color: peer.color, isAgent },
     });
 
     broadcast(room, "presence", { peers: serializePeers(room) }, clientId);
@@ -842,6 +891,85 @@ async function handleRoomRoute(req, res, parsedUrl, match) {
     return;
   }
 
+  if (req.method === "GET" && action === "chat") {
+    const sinceRaw = parsedUrl.searchParams.get("since") || "0";
+    const since = Math.max(0, Number.parseInt(sinceRaw, 10) || 0);
+    const room = getOrCreateRoom(roomId);
+    if (!room) {
+      sendJson(res, 503, { ok: false, error: "Room limit reached" });
+      return;
+    }
+    const messages = room.chat.filter((m) => m.seq > since);
+    sendJson(res, 200, {
+      ok: true,
+      id: room.id,
+      rev: room.rev,
+      code: room.code,
+      stdin: room.stdin,
+      args: room.args,
+      lastRun: room.lastRun,
+      lastRanBy: room.lastRanBy,
+      peers: serializePeers(room),
+      messages,
+    });
+    return;
+  }
+
+  if (req.method === "POST" && action === "chat") {
+    if (!checkRateLimit(chatRateBuckets, RATE_MAX_CHAT, ip)) {
+      sendJson(res, 429, { ok: false, error: "Chat rate limit exceeded (120/min)" });
+      return;
+    }
+
+    const room = getOrCreateRoom(roomId);
+    if (!room) {
+      sendJson(res, 503, { ok: false, error: "Room limit reached" });
+      return;
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      sendJson(res, err.status || 400, { ok: false, error: err.message });
+      return;
+    }
+
+    const rawText = typeof body.text === "string" ? body.text.trim() : "";
+    if (!rawText || rawText.length > MAX_CHAT_CHARS) {
+      sendJson(res, 400, { ok: false, error: `Chat message must be 1..${MAX_CHAT_CHARS} chars` });
+      return;
+    }
+
+    const clientId = typeof body.client === "string" ? body.client : "";
+    const peer = room.peers.get(clientId);
+    const role = isAgentRequest(req) && body.role === "agent" ? "agent" : "user";
+    const sender = sanitizeName(body.name || peer?.name || (role === "agent" ? "Antigravity" : "Guest"));
+    const color =
+      role === "agent"
+        ? "#D97757"
+        : peer?.color || PEER_COLORS[room.nextColorIdx++ % PEER_COLORS.length];
+
+    const message = {
+      seq: room.nextChatSeq++,
+      sender,
+      role,
+      color,
+      text: rawText,
+      ts: Date.now(),
+    };
+    room.chat.push(message);
+    if (room.chat.length > MAX_CHAT_HISTORY) {
+      room.chat = room.chat.slice(room.chat.length - MAX_CHAT_HISTORY);
+    }
+    room.lastActivity = Date.now();
+    scheduleSaveRooms();
+
+    broadcast(room, "chat", message);
+    sendJson(res, 200, { ok: true, message });
+    return;
+  }
+
   if (req.method === "POST" && action === "run") {
     if (!checkRateLimit(runRateBuckets, RATE_MAX_RUN, ip)) {
       sendJson(res, 429, {
@@ -946,7 +1074,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const roomMatch = /^\/api\/room\/([^/]+)\/(stream|update|cursor|fs|run)$/.exec(urlPath);
+  const roomMatch = /^\/api\/room\/([^/]+)\/(stream|update|cursor|fs|chat|run)$/.exec(urlPath);
   if (roomMatch) {
     await handleRoomRoute(req, res, parsedUrl, roomMatch);
     return;
