@@ -109,3 +109,127 @@ test "eval_env_persists_across_eval_stmt_calls" {
     let r2 = eval_stmt(mut env, .Bob { args: [.Var("g"), .IntLit(1)], line: 2 })?
     assert r2 == .Some("yo 1")
 }
+
+test "eval_mas_and_prod_2_and_3_args" {
+    let src = "eli x: int, 10\nmas x, 5\nbob x\nmas y, x, 7\nbob y\nmas y, -2\nbob y\nprod y, 3\nbob y\nprod w, y, -2\nbob w\neli s: str, \"hal\"\nmas s, \"lo\"\nbob s\nmas t, s, \" welt\"\nbob t"
+    let out = run_source(src)?
+    assert out == ["15", "22", "20", "60", "-120", "hallo", "hallo welt"]
+}
+
+test "eval_checked_overflow_errors" {
+    let cases = [
+        "mas x, 9223372036854775807, 1",
+        "mas x, -9223372036854775808, -1",
+        "prod x, -9223372036854775808, -1",
+        "prod x, 9223372036854775807, 2",
+    ]
+    for src in cases {
+        let failed = false
+        let _: Vec<str> = run_source(src) catch {
+            RuntimeError { message, .. } => {
+                assert message.contains("overflow")
+                failed = true
+                []
+            }
+            ParseError { .. } => {
+                assert false
+                []
+            }
+        }
+        assert failed
+    }
+}
+
+test "eval_fall_bool_and_compare" {
+    let src = "eli ok: bool, true\nfall ok\nbob \"yes\"\nefraumas\nfall false\nbob \"no\"\nefraumas\neli n: int, 5\nfall n, >, 3\nbob \"gt\"\nefraumas\nfall n, ==, 5\nbob \"eq\"\nefraumas\nfall n, !=, 5\nbob \"ne\"\nefraumas"
+    let out = run_source(src)?
+    assert out == ["yes", "gt", "eq"]
+}
+
+test "eval_veganos_repeat_while_and_nesting" {
+    let src = "eli n: int, 3\neli acc: int, 0\nveganos n\nmas acc, 2\nfall acc, ==, 4\nbob \"mid\"\nefraumas\nefraumas\nbob acc\neli i: int, 3\nveganos i, >, 0\nbob i\nmas i, -1\nefraumas"
+    let out = run_source(src)?
+    assert out == ["mid", "6", "3", "2", "1"]
+}
+
+test "eval_veg_return_unwinds_blocks" {
+    let env = Env.new()
+    let stmts = parse_program("eli i: int, 0\nveganos 5\nmas i, 1\nbob i\nfall i, ==, 3\nveg 42\nefraumas\nefraumas\nbob \"after\"")?
+    let out = eval_program(mut env, stmts)?
+    assert out == ["1", "2", "3"]
+    assert env.returned
+    assert env.return_value == .Some(.Int(42))
+}
+
+test "eval_veg_no_arg_stops_execution" {
+    let env = Env.new()
+    let stmts = parse_program("bob \"before\"\nveg\nbob \"after\"")?
+    let out = eval_program(mut env, stmts)?
+    assert out == ["before"]
+    assert env.returned
+    assert env.return_value is .None
+}
+
+test "eval_veganos_negative_count_fails" {
+    let failed = false
+    let _: Vec<str> = run_source("veganos -1\nbob \"x\"\nefraumas") catch {
+        RuntimeError { message, .. } => {
+            assert message.contains("negative")
+            failed = true
+            []
+        }
+        ParseError { .. } => {
+            assert false
+            []
+        }
+    }
+    assert failed
+}
+
+test "eval_tom_with_inputs_and_eof" {
+    let src = "tom first, \"Name: \"\ntom second\nbob first, second"
+    let out = run_source_with_inputs(src, ["Alice"])?
+    assert out == ["Alice "]
+}
+
+test "eval_neuerfall_call_expr_and_stmt_and_scope" {
+    let src = "eli x: int, 100\nneuerfall add2, a: int, b: int\neli x: int, 1\nmas r, a, b\nveg r\nefraumas\nneuerfall greet, who: str\nbob \"hi\", who\nefraumas\ngreet \"Welt\"\nbob add2(3, 4)\nbob x"
+    let out = run_source(src)?
+    assert out == ["hi Welt", "7", "100"]
+}
+
+test "eval_neuerfall_recursion_factorial" {
+    let src = "neuerfall fak, n: int\nfall n, <=, 1\nveg 1\nefraumas\nmas prev, n, -1\nprod res, n, fak(prev)\nveg res\nefraumas\nbob fak(5)"
+    let out = run_source(src)?
+    assert out == ["120"]
+}
+
+test "eval_neuerfall_max_depth_and_void_expr_fail" {
+    let failed_depth = false
+    let _: Vec<str> = run_source("neuerfall loopfn\nloopfn\nefraumas\nloopfn") catch {
+        RuntimeError { message, .. } => {
+            assert message.contains("maximum call depth")
+            failed_depth = true
+            []
+        }
+        ParseError { .. } => {
+            assert false
+            []
+        }
+    }
+    assert failed_depth
+
+    let failed_void = false
+    let _: Vec<str> = run_source("neuerfall noop\nbob \"ok\"\nefraumas\nbob noop()") catch {
+        RuntimeError { message, .. } => {
+            assert message.contains("did not return a value")
+            failed_void = true
+            []
+        }
+        ParseError { .. } => {
+            assert false
+            []
+        }
+    }
+    assert failed_void
+}

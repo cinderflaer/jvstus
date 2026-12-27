@@ -1,0 +1,25 @@
+#!/usr/bin/env jvstus
+# Countdown und Rechenbeispiel (jvstus v0.2)
+eli n: int, 5
+eli total: int, 0
+
+veganos n, >, 0
+  bob "Countdown:", n
+  mas total, n
+  mas n, -1
+efraumas
+
+prod doubled, total, 2
+fall doubled, >=, 30
+  bob "Start!", "Summe:", total, "Doppelt:", doubled
+efraumas
+
+# Repeat-N Schleife
+eli label: str, "ja"
+mas label, "!"
+veganos 2
+  bob "Repeat:", label
+efraumas
+
+# Beenden mit Exit-Code 0
+veg 0

@@ -1,6 +1,6 @@
 namespace jvstus
 
-priv const VERSION: str = "jvstus 0.1.0"
+priv const VERSION: str = "jvstus 0.2.0"
 
 priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     let bytes = std.bytes.of_str(s)
@@ -23,7 +23,19 @@ priv fn print_usage() needs { std.sys.Stdio } {
   jvstus -                Read and run a program from stdin
   jvstus --repl           Start interactive REPL (also default with no args)
   jvstus -h, --help       Show this help message
-  jvstus -v, --version    Show version"
+  jvstus -v, --version    Show version
+
+Keywords:
+  bob <expr>[, ...]                  Print space-joined values with newline
+  eli <name>[: <type>], <val>        Define or assign variable (str|int|bool|any)
+  mas <var>, <rhs> | <dst>, <a>, <b> Add integers (negative to subtract) or concat strings
+  veg [<expr>]                       Return/exit (int 0..=255 sets exit code)
+  prod <var>, <rhs> | <dst>, <a>, <b> Multiply integers
+  fall <cond> ... efraumas           Conditional block
+  veganos <cond> ... efraumas        While or repeat-N loop block
+  efraumas                           Close innermost fall/veganos block
+  tom <name>[, <prompt>]             Read a line from stdin into variable
+  neuerfall <name>[, <param>...] ... Define a function (closed by efraumas)"
     write_stdout_line(help)
 }
 
@@ -47,21 +59,34 @@ priv fn format_runtime_err(source_name: str, e: RuntimeError) -> str {
     }
 }
 
-priv fn run_and_print(src: str, source_name: str) -> u8 needs { std.sys.Stdio } {
-    let outputs = run_source(src) catch {
+priv fn run_and_print(src: str, source_name: str, live_stdin: bool) -> u8 needs { std.sys.Stdio } {
+    let stmts = parse_program(src) catch {
         ParseError { line, col, message } => {
             let e = ParseError { line: line, col: col, message: message }
             std.sys.Stdio.eprintln(format_parse_err(source_name, e))
             return 1
         }
+    }
+    let env = Env.new()
+    let pending = std.bytes.Bytes.new()
+    eval_program_io(mut env, stmts, mut pending, live_stdin) catch {
         RuntimeError { line, message } => {
             let e = RuntimeError { line: line, message: message }
             std.sys.Stdio.eprintln(format_runtime_err(source_name, e))
             return 1
         }
     }
-    for line in outputs {
-        write_stdout_line(line)
+    if (env.returned) {
+        if env.return_value is .Some(v) {
+            if v is .Int(code) {
+                if (code >= 0 && code <= 255) {
+                    return code.to_u8()
+                }
+                let prefix = if (source_name.len() > 0) { "$source_name: " } else { "" }
+                std.sys.Stdio.eprintln("${prefix}runtime error: veg exit code out of range (0..=255): $code")
+                return 1
+            }
+        }
     }
     0
 }
@@ -89,32 +114,41 @@ priv fn strip_cr(line: str) -> str {
     }
 }
 
-priv fn exec_repl_line(mut env: Env, line: str, line_no: u64) needs { std.sys.Stdio } {
-    let maybe_stmt = parse_line(line, line_no) catch {
-        ParseError { line: el, col, message } => {
-            let e = ParseError { line: el, col: col, message: message }
+priv fn exec_repl_src(mut env: Env, src: str, mut pending: std.bytes.Bytes, mut known_fns: Set<str>) needs { std.sys.Stdio } {
+    let stmts = parse_program_with_fns(src, known_fns) catch {
+        ParseError { line, col, message } => {
+            let e = ParseError { line: line, col: col, message: message }
             std.sys.Stdio.eprintln(e.format())
             return
         }
     }
-    if maybe_stmt is .Some(stmt) {
-        let res = eval_stmt(mut env, stmt) catch {
-            RuntimeError { line: el, message } => {
-                let e = RuntimeError { line: el, message: message }
-                std.sys.Stdio.eprintln(e.format())
-                return
-            }
+    for s in stmts {
+        if s is .Neuerfall { name, .. } {
+            known_fns.insert(name.clone())
         }
-        if res is .Some(out) {
-            write_stdout_line(out)
+    }
+    eval_program_io(mut env, stmts, mut pending, true) catch {
+        RuntimeError { line, message } => {
+            let e = RuntimeError { line: line, message: message }
+            std.sys.Stdio.eprintln(e.format())
+            return
         }
+    }
+    if (env.returned) {
+        if env.return_value is .Some(v) {
+            write_stdout_line("=> ${v.display()}")
+        }
+        env.returned = false
+        env.return_value = .None
     }
 }
 
 priv fn run_repl() -> u8 needs { std.sys.Stdio } {
     let env = Env.new()
+    let known_fns: Set<str> = Set.new()
     let pending = std.bytes.Bytes.new()
-    let line_no: u64 = 1
+    let block_buf: Vec<str> = []
+    let block_depth: i64 = 0
     write_stdout("jvstus> ")
     loop {
         let chunk = std.bytes.Bytes.with_capacity(4096)
@@ -125,15 +159,26 @@ priv fn run_repl() -> u8 needs { std.sys.Stdio } {
             }
         }
         if (n == 0) {
-            let rem = pending.to_str() catch {
-                std.Malformed { .. } => {
-                    std.sys.Stdio.eprintln("error: invalid UTF-8 on stdin")
-                    return 1
+            if (pending.len() > 0) {
+                let rem = pending.to_str() catch {
+                    std.Malformed { .. } => {
+                        std.sys.Stdio.eprintln("error: invalid UTF-8 on stdin")
+                        return 1
+                    }
                 }
-            }
-            let trimmed = strip_cr(rem).trim()
-            if (trimmed.len() > 0 && trimmed != "exit" && trimmed != "quit") {
-                exec_repl_line(mut env, trimmed, line_no)
+                pending = std.bytes.Bytes.new()
+                let clean = strip_cr(rem)
+                let trimmed = clean.trim()
+                if (block_depth > 0) {
+                    block_buf.push(clean)
+                    let joined = std.text.join(block_buf, "\n")
+                    exec_repl_src(mut env, joined, mut pending, mut known_fns)
+                } else if (trimmed.len() > 0 && trimmed != "exit" && trimmed != "quit") {
+                    exec_repl_src(mut env, clean, mut pending, mut known_fns)
+                }
+            } else if (block_depth > 0) {
+                let joined = std.text.join(block_buf, "\n")
+                exec_repl_src(mut env, joined, mut pending, mut known_fns)
             }
             return 0
         }
@@ -157,19 +202,54 @@ priv fn run_repl() -> u8 needs { std.sys.Stdio } {
             let raw_line = std.text.from_utf8_slice(raw_bytes) catch {
                 std.Malformed { .. } => {
                     std.sys.Stdio.eprintln("error: invalid UTF-8 on stdin")
-                    line_no += 1
-                    write_stdout("jvstus> ")
+                    if (block_depth > 0) {
+                        write_stdout("... ")
+                    } else {
+                        write_stdout("jvstus> ")
+                    }
                     continue
                 }
             }
             let clean = strip_cr(raw_line)
             let trimmed = clean.trim()
-            if (trimmed == "exit" || trimmed == "quit") {
+            if (block_depth == 0 && (trimmed == "exit" || trimmed == "quit")) {
                 return 0
             }
-            exec_repl_line(mut env, clean, line_no)
-            line_no += 1
-            write_stdout("jvstus> ")
+            let delta = block_depth_delta(clean)
+            if (block_depth == 0 && delta == 0) {
+                if (trimmed.len() > 0) {
+                    let leftover = std.bytes.Bytes.new()
+                    if (start < total) {
+                        leftover.push_bytes(data[start..total])
+                    }
+                    pending = leftover
+                    start = 0
+                    exec_repl_src(mut env, clean, mut pending, mut known_fns)
+                    data = pending.view_of()
+                    total = data.len()
+                }
+                write_stdout("jvstus> ")
+            } else {
+                block_buf.push(clean)
+                block_depth += delta
+                if (block_depth <= 0) {
+                    let joined = std.text.join(block_buf, "\n")
+                    block_buf.clear()
+                    block_depth = 0
+                    let leftover = std.bytes.Bytes.new()
+                    if (start < total) {
+                        leftover.push_bytes(data[start..total])
+                    }
+                    pending = leftover
+                    start = 0
+                    exec_repl_src(mut env, joined, mut pending, mut known_fns)
+                    data = pending.view_of()
+                    total = data.len()
+                    write_stdout("jvstus> ")
+                } else {
+                    write_stdout("... ")
+                }
+            }
         }
         if (start > 0) {
             let leftover = std.bytes.Bytes.new()
@@ -210,14 +290,14 @@ pub fn main() -> u8 {
                     return 1
                 }
             }
-            return run_and_print(src, "")
+            return run_and_print(src, "", false)
         }
         if (first == "-e") {
             if (args.len() < 2) {
                 std.sys.Stdio.eprintln("error: -e requires a code argument")
                 return 1
             }
-            return run_and_print(args[1], "")
+            return run_and_print(args[1], "", true)
         }
         let src = std.sys.Fs.read_text(first) catch {
             std.sys.IoError { .. } => {
@@ -229,6 +309,6 @@ pub fn main() -> u8 {
                 return 1
             }
         }
-        run_and_print(src, first)
+        run_and_print(src, first, true)
     }
 }
