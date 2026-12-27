@@ -55,7 +55,7 @@ test "ui_state_upsert_set_events_and_render" {
     u.upsert_widget(.Progress { id: "pr1", value: 40, max: 100 })
     u.upsert_widget(.Badge { id: "bd1", text: "ready", tone: "ok" })
     u.upsert_widget(.ListView { id: "lv1", rows: [LayerRow { index: 23, text: "Diamant" }], total_len: 23 })
-    u.upsert_widget(.Stage { id: "st1", width: 200, height: 100, shapes: [] })
+    u.upsert_widget(.Stage { id: "st1", width: 200, height: 100, bg: "", shapes: [] })
 
     assert(u.stage_push("st1", .Rect { x: 10, y: 10, w: 30, h: 20, color: "#D97757" }))
     assert(u.stage_push("st1", .Circle { cx: 80, cy: 50, r: 15, color: "#6CA97F" }))
@@ -95,4 +95,57 @@ test "ui_state_upsert_set_events_and_render" {
     assert(json.contains("\"type\":\"stage\""))
     assert(json.contains("\"Diamant\""))
     assert(u.stage_clear("st1"))
+}
+
+test "aley_pen_square_geometry_thick_line_and_json" {
+    let bg = Color.rgb(0x18, 0x17, 0x15)
+    let accent = Color.rgb(0xD9, 0x77, 0x57)
+    let fb = Framebuffer.new(120, 80, bg)
+    fb.draw_thick_line(10, 40, 60, 40, 8, accent)
+    // Pixels above and below centerline should be inked by thick round-cap stroke
+    assert(fb.pixels[37 * 120 + 35] == accent.argb)
+    assert(fb.pixels[43 * 120 + 35] == accent.argb)
+
+    let u = UiState.new()
+    u.aley_bg("#101018")
+    assert(u.open)
+    assert(u.pen.visible)
+    assert(u.pen.stage_id == "aley_stage")
+
+    let sx = u.pen.x
+    let sy = u.pen.y
+    u.aley_color("#6CA97F")
+    u.aley_size(4)
+    u.aley_down()
+    for _ in 0..4 {
+        u.aley_move(40.0)
+        u.aley_turn(90.0)
+    }
+    let dx = u.pen.x - sx
+    let dy = u.pen.y - sy
+    assert(dx > -1.0 && dx < 1.0)
+    assert(dy > -1.0 && dy < 1.0)
+
+    u.aley_up()
+    u.aley_move(20.0)
+    u.aley_stamp()
+    u.aley_angle(450.0)
+    assert(u.pen.angle > 89.9 && u.pen.angle < 90.1)
+
+    u.layout()
+    let render_fb = Framebuffer.new(u.width, u.height, bg)
+    u.render(mut render_fb)
+
+    let json = u.to_json()
+    assert(json.contains("\"bg\":\"#101018\""))
+    assert(json.contains("\"kind\":\"stroke\""))
+    assert(json.contains("\"width\":4"))
+    assert(json.contains("\"pen\":{"))
+    assert(json.contains("\"stage_id\":\"aley_stage\""))
+
+    u.aley_home()
+    assert(u.pen.x == 240.0 && u.pen.y == 160.0 && u.pen.angle == 0.0)
+    u.aley_clear()
+    let cleared_json = u.to_json()
+    assert(cleared_json.contains("\"shapes\":[]"))
 }

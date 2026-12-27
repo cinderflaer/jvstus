@@ -244,6 +244,39 @@ pub fn Framebuffer.draw_line(mut fb: Framebuffer, x0: i64, y0: i64, x1: i64, y1:
     }
 }
 
+pub fn Framebuffer.draw_thick_line(
+    mut fb: Framebuffer,
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+    width: i64,
+    c: Color,
+) {
+    if (width <= 1) {
+        fb.draw_line(x0, y0, x1, y1, c)
+        return
+    }
+    let clamped_w = if (width > 64) { 64 } else { width }
+    let rad = clamped_w / 2
+    let dx = iabs(x1 - x0)
+    let dy = -iabs(y1 - y0)
+    let sx: i64 = if (x0 < x1) { 1 } else { -1 }
+    let sy: i64 = if (y0 < y1) { 1 } else { -1 }
+    loop (cx: i64 = x0, cy: i64 = y0, err: i64 = dx + dy) {
+        fb.fill_circle(cx, cy, rad, c)
+        if (cx == x1 && cy == y1) {
+            break
+        }
+        let e2 = 2 * err
+        let nx = if (e2 >= dy) { cx + sx } else { cx }
+        let nerr1 = if (e2 >= dy) { err + dy } else { err }
+        let ny = if (e2 <= dx) { cy + sy } else { cy }
+        let nerr2 = if (e2 <= dx) { nerr1 + dx } else { nerr1 }
+        continue(nx, ny, nerr2)
+    }
+}
+
 pub fn Framebuffer.fill_circle(mut fb: Framebuffer, cx: i64, cy: i64, radius: i64, c: Color) {
     if (radius <= 0) {
         if (radius == 0) {

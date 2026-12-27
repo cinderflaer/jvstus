@@ -52,6 +52,32 @@ pub enum StageShape {
     Rect { x: i64, y: i64, w: i64, h: i64, color: str }
     Circle { cx: i64, cy: i64, r: i64, color: str }
     Line { x1: i64, y1: i64, x2: i64, y2: i64, color: str }
+    Stroke { x1: i64, y1: i64, x2: i64, y2: i64, color: str, width: i64 }
+}
+
+@derive(Eq)
+pub struct PenState {
+    pub x: f64
+    pub y: f64
+    pub angle: f64
+    pub down: bool
+    pub color: str
+    pub size: i64
+    pub visible: bool
+    pub stage_id: str
+}
+
+pub fn PenState.new() -> PenState {
+    PenState {
+        x: 240.0,
+        y: 160.0,
+        angle: 0.0,
+        down: false,
+        color: "#D97757",
+        size: 2,
+        visible: false,
+        stage_id: "",
+    }
 }
 
 @derive(Eq)
@@ -71,7 +97,7 @@ pub enum UiWidget {
     Progress { id: str, value: i64, max: i64 }
     Badge { id: str, text: str, tone: str }
     ListView { id: str, rows: Vec<LayerRow>, total_len: u64 }
-    Stage { id: str, width: u64, height: u64, shapes: Vec<StageShape> }
+    Stage { id: str, width: u64, height: u64, bg: str, shapes: Vec<StageShape> }
 }
 
 @derive(Eq)
@@ -99,6 +125,7 @@ pub struct UiState {
     pub hovered_idx: Option<u64>
     pub pressed_idx: Option<u64>
     pub focused_idx: Option<u64>
+    pub pen: PenState
 }
 
 pub fn UiState.new() -> UiState {
@@ -113,6 +140,7 @@ pub fn UiState.new() -> UiState {
         hovered_idx: .None,
         pressed_idx: .None,
         focused_idx: .None,
+        pen: PenState.new(),
     }
 }
 
@@ -255,10 +283,11 @@ pub fn UiState.set_text_or_value(
                 }
             }
         }
-        .Stage { id: wid, width, height, shapes } => .Stage {
+        .Stage { id: wid, width, height, bg, shapes } => .Stage {
             id: wid.clone(),
             width: width,
             height: height,
+            bg: bg.clone(),
             shapes: shapes.clone(),
         }
     }
@@ -268,14 +297,16 @@ pub fn UiState.set_text_or_value(
 
 pub fn UiState.stage_push(mut u: UiState, id: str, shape: StageShape) -> bool {
     let .Some(i) = find_widget_idx(u, id) else { return false }
-    if u.widgets[i] is .Stage { id: wid, width, height, shapes } {
+    if u.widgets[i] is .Stage { id: wid, width, height, bg, shapes } {
         let next_shapes = shapes.clone()
         let next_id = wid.clone()
+        let next_bg = bg.clone()
         next_shapes.push(shape.clone())
         u.widgets[i] = .Stage {
             id: next_id,
             width: width,
             height: height,
+            bg: next_bg,
             shapes: next_shapes,
         }
         return true
@@ -285,16 +316,203 @@ pub fn UiState.stage_push(mut u: UiState, id: str, shape: StageShape) -> bool {
 
 pub fn UiState.stage_clear(mut u: UiState, id: str) -> bool {
     let .Some(i) = find_widget_idx(u, id) else { return false }
-    if u.widgets[i] is .Stage { id: wid, width, height, .. } {
+    if u.widgets[i] is .Stage { id: wid, width, height, bg, .. } {
+        let next_id = wid.clone()
+        let next_bg = bg.clone()
         u.widgets[i] = .Stage {
-            id: wid.clone(),
+            id: next_id,
             width: width,
             height: height,
+            bg: next_bg,
             shapes: [],
         }
         return true
     }
     false
+}
+
+priv const PI: f64 = 3.14159265358979323846
+priv const TWO_PI: f64 = 6.28318530717958647692
+
+priv fn normalize_deg(deg: f64) -> f64 {
+    let r = deg
+    while (r < 0.0) {
+        r = r + 360.0
+    }
+    while (r >= 360.0) {
+        r = r - 360.0
+    }
+    r
+}
+
+priv fn round_f64_i64(v: f64) -> i64 {
+    if (v >= 0.0) {
+        (v + 0.5).to_i64()
+    } else {
+        (v - 0.5).to_i64()
+    }
+}
+
+priv fn sin_rad(x: f64) -> f64 {
+    let r = x
+    while (r > PI) {
+        r = r - TWO_PI
+    }
+    while (r < -PI) {
+        r = r + TWO_PI
+    }
+    let term = r
+    let sum = r
+    let x2 = r * r
+    for n in 1..=9 {
+        let denom = ((2 * n) * (2 * n + 1)).to_f64()
+        term = -term * x2 / denom
+        sum = sum + term
+    }
+    sum
+}
+
+priv fn cos_rad(x: f64) -> f64 {
+    sin_rad(x + PI * 0.5)
+}
+
+pub fn UiState.aley_ensure_stage(mut u: UiState) -> str {
+    if (u.pen.stage_id.len() > 0) {
+        if find_widget_idx(u, u.pen.stage_id) is .Some(i) {
+            if u.widgets[i] is .Stage { .. } {
+                u.pen.visible = true
+                u.open = true
+                return u.pen.stage_id.clone()
+            }
+        }
+    }
+    for i in 0..u.widgets.len() {
+        if u.widgets[i] is .Stage { id, width, height, .. } {
+            let sid = id.clone()
+            if (!u.pen.visible) {
+                u.pen.x = width.to_f64() * 0.5
+                u.pen.y = height.to_f64() * 0.5
+            }
+            u.pen.stage_id = sid.clone()
+            u.pen.visible = true
+            u.open = true
+            return sid
+        }
+    }
+    let sid = "aley_stage"
+    u.upsert_widget(.Stage {
+        id: sid.clone(),
+        width: 480,
+        height: 320,
+        bg: "",
+        shapes: [],
+    })
+    u.pen.x = 240.0
+    u.pen.y = 160.0
+    u.pen.stage_id = sid.clone()
+    u.pen.visible = true
+    u.open = true
+    sid
+}
+
+pub fn UiState.aley_down(mut u: UiState) {
+    let _ = u.aley_ensure_stage()
+    u.pen.down = true
+}
+
+pub fn UiState.aley_up(mut u: UiState) {
+    let _ = u.aley_ensure_stage()
+    u.pen.down = false
+}
+
+pub fn UiState.aley_clear(mut u: UiState) {
+    let sid = u.aley_ensure_stage()
+    let _ = u.stage_clear(sid)
+}
+
+pub fn UiState.aley_color(mut u: UiState, hex: str) {
+    let _ = u.aley_ensure_stage()
+    u.pen.color = hex.clone()
+}
+
+pub fn UiState.aley_size(mut u: UiState, sz: i64) {
+    let _ = u.aley_ensure_stage()
+    u.pen.size = clamp_i64(sz, 1, 64)
+}
+
+pub fn UiState.aley_turn(mut u: UiState, deg: f64) {
+    let _ = u.aley_ensure_stage()
+    u.pen.angle = normalize_deg(u.pen.angle + deg)
+}
+
+pub fn UiState.aley_angle(mut u: UiState, deg: f64) {
+    let _ = u.aley_ensure_stage()
+    u.pen.angle = normalize_deg(deg)
+}
+
+pub fn UiState.aley_home(mut u: UiState) {
+    let sid = u.aley_ensure_stage()
+    if find_widget_idx(u, sid) is .Some(i) {
+        if u.widgets[i] is .Stage { width, height, .. } {
+            u.pen.x = width.to_f64() * 0.5
+            u.pen.y = height.to_f64() * 0.5
+        }
+    }
+    u.pen.angle = 0.0
+}
+
+pub fn UiState.aley_bg(mut u: UiState, hex: str) {
+    let sid = u.aley_ensure_stage()
+    if find_widget_idx(u, sid) is .Some(i) {
+        if u.widgets[i] is .Stage { id: wid, width, height, shapes, .. } {
+            let next_id = wid.clone()
+            let next_shapes = shapes.clone()
+            u.widgets[i] = .Stage {
+                id: next_id,
+                width: width,
+                height: height,
+                bg: hex.clone(),
+                shapes: next_shapes,
+            }
+        }
+    }
+}
+
+pub fn UiState.aley_stamp(mut u: UiState) {
+    let sid = u.aley_ensure_stage()
+    let rad = if (u.pen.size / 2 < 1) { 1 } else { u.pen.size / 2 }
+    let shape: StageShape = .Circle {
+        cx: round_f64_i64(u.pen.x),
+        cy: round_f64_i64(u.pen.y),
+        r: rad,
+        color: u.pen.color.clone(),
+    }
+    let _ = u.stage_push(sid, shape)
+}
+
+pub fn UiState.aley_goto(mut u: UiState, nx: f64, ny: f64) {
+    let sid = u.aley_ensure_stage()
+    if (u.pen.down) {
+        let shape: StageShape = .Stroke {
+            x1: round_f64_i64(u.pen.x),
+            y1: round_f64_i64(u.pen.y),
+            x2: round_f64_i64(nx),
+            y2: round_f64_i64(ny),
+            color: u.pen.color.clone(),
+            width: u.pen.size,
+        }
+        let _ = u.stage_push(sid, shape)
+    }
+    u.pen.x = nx
+    u.pen.y = ny
+}
+
+pub fn UiState.aley_move(mut u: UiState, steps: f64) {
+    let _ = u.aley_ensure_stage()
+    let rad = u.pen.angle * PI / 180.0
+    let nx = u.pen.x + steps * cos_rad(rad)
+    let ny = u.pen.y + steps * sin_rad(rad)
+    u.aley_goto(nx, ny)
 }
 
 pub fn UiState.get_str_value(u: UiState, id: str) -> Option<UiEventArg> {
@@ -474,8 +692,9 @@ pub fn UiState.render(u: UiState, mut fb: Framebuffer) {
                     fb.draw_text(r.x + 8, ry, "[${row.index}] ${row.text}", theme.text, 1)
                 }
             }
-            .Stage { shapes, .. } => {
-                fb.fill_rect(r, theme.surface)
+            .Stage { id: sid, bg, shapes, .. } => {
+                let stage_bg = if (bg.len() > 0) { parse_color_or(bg, theme.surface) } else { theme.surface }
+                fb.fill_rect(r, stage_bg)
                 fb.stroke_rect(r, theme.border)
                 for s_idx in 0..shapes.len() {
                     match shapes[s_idx] {
@@ -491,7 +710,25 @@ pub fn UiState.render(u: UiState, mut fb: Framebuffer) {
                             let c = parse_color_or(color, theme.text)
                             fb.draw_line(r.x + x1, r.y + y1, r.x + x2, r.y + y2, c)
                         }
+                        .Stroke { x1, y1, x2, y2, color, width } => {
+                            let c = parse_color_or(color, theme.accent)
+                            fb.draw_thick_line(r.x + x1, r.y + y1, r.x + x2, r.y + y2, width, c)
+                        }
                     }
+                }
+                if (u.pen.visible && u.pen.stage_id == sid) {
+                    let px = r.x + round_f64_i64(u.pen.x)
+                    let py = r.y + round_f64_i64(u.pen.y)
+                    let rad = u.pen.angle * PI / 180.0
+                    let tip_x = r.x + round_f64_i64(u.pen.x + cos_rad(rad) * 10.0)
+                    let tip_y = r.y + round_f64_i64(u.pen.y + sin_rad(rad) * 10.0)
+                    let pc = parse_color_or(u.pen.color, theme.accent)
+                    if (u.pen.down) {
+                        fb.fill_circle(px, py, 4, pc)
+                    } else {
+                        fb.stroke_circle(px, py, 4, pc)
+                    }
+                    fb.draw_line(px, py, tip_x, tip_y, theme.text)
                 }
             }
         }
@@ -821,13 +1058,15 @@ pub fn UiState.to_json(u: UiState) -> str {
                 }
                 out.push_str("]}")
             }
-            .Stage { id, width, height, shapes } => {
+            .Stage { id, width, height, bg, shapes } => {
                 out.push_str("{\"type\":\"stage\",\"id\":")
                 push_escaped_str(mut out, id)
                 out.push_str(",\"width\":")
                 out.push_u64(width)
                 out.push_str(",\"height\":")
                 out.push_u64(height)
+                out.push_str(",\"bg\":")
+                push_escaped_str(mut out, bg)
                 out.push_str(",\"shapes\":[")
                 for j in 0..shapes.len() {
                     if (j > 0) {
@@ -871,12 +1110,43 @@ pub fn UiState.to_json(u: UiState) -> str {
                             push_escaped_str(mut out, color)
                             out.push_byte('}')
                         }
+                        .Stroke { x1, y1, x2, y2, color, width: sw } => {
+                            out.push_str("{\"kind\":\"stroke\",\"x1\":")
+                            out.push_i64(x1)
+                            out.push_str(",\"y1\":")
+                            out.push_i64(y1)
+                            out.push_str(",\"x2\":")
+                            out.push_i64(x2)
+                            out.push_str(",\"y2\":")
+                            out.push_i64(y2)
+                            out.push_str(",\"color\":")
+                            push_escaped_str(mut out, color)
+                            out.push_str(",\"width\":")
+                            out.push_i64(sw)
+                            out.push_byte('}')
+                        }
                     }
                 }
                 out.push_str("]}")
             }
         }
     }
-    out.push_str("]}")
+    out.push_str("],\"pen\":{\"x\":")
+    out.push_i64(round_f64_i64(u.pen.x))
+    out.push_str(",\"y\":")
+    out.push_i64(round_f64_i64(u.pen.y))
+    out.push_str(",\"angle\":")
+    out.push_i64(round_f64_i64(u.pen.angle))
+    out.push_str(",\"down\":")
+    out.push_str(if (u.pen.down) { "true" } else { "false" })
+    out.push_str(",\"color\":")
+    push_escaped_str(mut out, u.pen.color)
+    out.push_str(",\"size\":")
+    out.push_i64(u.pen.size)
+    out.push_str(",\"visible\":")
+    out.push_str(if (u.pen.visible) { "true" } else { "false" })
+    out.push_str(",\"stage_id\":")
+    push_escaped_str(mut out, u.pen.stage_id)
+    out.push_str("}}")
     out.to_str() catch { std.Malformed { .. } => "{}" }
 }
