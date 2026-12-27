@@ -386,7 +386,7 @@ test "eval_vfs_fs_and_sys_in_web_session" {
     let src = "Import Fs\nImport Sys\nBob SysOs(), SysVersion(), SysCwd(), SysArgs()\nFsWrite(\"/tmp/test.txt\", \"hi\")\nFsAppend(\"/tmp/test.txt\", \"!\")\nBob FsExists(\"/tmp/test.txt\"), FsRead(\"/tmp/test.txt\"), FsList(\"/tmp\")\nBob FsDelete(\"/tmp/test.txt\"), FsExists(\"/tmp/test.txt\")"
     let resp = run_web_session_v2(src, [], [], 42, 0, .None, ["arg1", "arg2"])
     assert resp.contains("\"ok\":true")
-    assert resp.contains("web 0.8.1 /home/jvstus [arg1, arg2]")
+    assert resp.contains("web 0.8.2 /home/jvstus [arg1, arg2]")
     assert resp.contains("True hi! [test.txt]")
     assert resp.contains("True False")
     assert resp.contains("\"/etc/os-release\"")
@@ -418,4 +418,23 @@ test "eval_onkey_lastkey_and_aley_web_json" {
     assert resp.contains("\"key_bindings\":[\"Right\"]")
     assert resp.contains("\"last_key\":\"Right\"")
     assert resp.contains("\"stroke\"")
+}
+
+test "eval_mouse_handlers_deltas_pointto_and_math_trig" {
+    let trig_src = "Import Math\nBob MathSin(0), MathSin(90), MathCos(0), MathCos(180), MathAtan2(10, 10)"
+    let tout = run_source(trig_src)?
+    assert tout[0] == "0 1000 1000 -1000 45"
+
+    let src = "NeuerFall StartDraw, X, Y\nAley Up\nAley GoTo, X, Y\nAley Down\nEfraumas\nNeuerFall MoveDraw\nFall MouseDown(), ==, True\nAley GoTo, MouseX(), MouseY()\nEfraumas\nBob MouseDx(), MouseDy()\nEfraumas\nNeuerFall StopDraw\nAley Up\nAley PointTo, 200, 100\nBob MouseDown(), AleyAngle()\nEfraumas\nPeter Window, \"Paint\", 520, 380, \"Dark\"\nPeter Stage, \"c\", 480, 320\nAley Color, \"#D97757\"\nAley Size, 4\nPeter OnClick, \"StartDraw\"\nPeter OnMouse, \"MoveDraw\"\nPeter OnMouseUp, \"StopDraw\"\nPeter Show"
+    let events: Vec<WebUiEvent> = [
+        WebUiEvent { kind: "mouse_down", id: "c", str_val: "10,20", int_val: 0 },
+        WebUiEvent { kind: "mouse_move", id: "c", str_val: "90,60", int_val: 0 },
+        WebUiEvent { kind: "mouse_up", id: "c", str_val: "90,60", int_val: 0 },
+    ]
+    let resp = run_web_session_v2(src, [], events, 42, 0, .None, [])
+    assert resp.contains("\"ok\":true")
+    assert resp.contains("\"80 40\"")
+    assert resp.contains("\"x1\":10,\"y1\":20,\"x2\":90,\"y2\":60")
+    assert resp.contains("\"dx\":0,\"dy\":0")
+    assert resp.contains("\"on_move\":true,\"on_click\":true,\"on_up\":true")
 }

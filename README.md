@@ -36,7 +36,7 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 
 ### Standard Libraries (`Import <Lib>`)
 
-- **`Math`**: `MathAbs`, `MathMin`, `MathMax`, `MathClamp`, `MathPow`, `MathSqrt`, `MathDiv`, `MathMod`, `MathSign`
+- **`Math`**: `MathAbs`, `MathMin`, `MathMax`, `MathClamp`, `MathPow`, `MathSqrt`, `MathDiv`, `MathMod`, `MathSign`, `MathSin` (×1000), `MathCos` (×1000), `MathAtan2` (degrees)
 - **`Text`**: `TextUpper`, `TextLower`, `TextTrim`, `TextSplit`, `TextJoin`, `TextReplace`, `TextContains`, `TextStartsWith`, `TextEndsWith`, `TextReverse`, `TextRepeat`
 - **`Lists`**: `ListsReverse`, `ListsSlice`, `ListsRange`, `ListsSum`, `ListsMin`, `ListsMax`, `ListsSort`, `ListsUnique`, `ListsCount`, `ListsFlat`
 - **`Random`**: `RandomInt`, `RandomBool`, `RandomChoice`, `RandomShuffle`, `RandomSeed`
@@ -51,7 +51,7 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 
 - Lists use `[...]` literals (`Eli regal, []`, `Eli xs, [10, 20, 30]`).
 - Indexing is **1-based** like Scratch (`regal[23]`, `welt[23][4]`, `"Äpfel"[1]`): unwritten slots return `""`, indexes `< 1` fail, and writes auto-grow up to `100_000` (auto-promoting empty intermediate slots to nested lists).
-- Builtin reporters (shadowable by `NeuerFall`): `Len(x)`, `Has(col, v)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(col, key_or_i)`, `Keys(map)`, `Values(map)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `PeterVal(id)`, `TypeOf(x)`, `AleyX()`, `AleyY()`, `AleyAngle()`, `LastKey()`.
+- Builtin reporters (shadowable by `NeuerFall`): `Len(x)`, `Has(col, v)`, `Find(list, v)`, `Insert(list, i, v)`, `Remove(col, key_or_i)`, `Keys(map)`, `Values(map)`, `Pick(a, b)`, `Int(x)`, `Str(x)`, `PeterVal(id)`, `TypeOf(x)`, `AleyX()`, `AleyY()`, `AleyAngle()`, `LastKey()`, `MouseX()`, `MouseY()`, `MouseDown()`, `MouseDx()`, `MouseDy()`.
 
 ### Native UI (`Peter`) Actions (Pure Blood + Wayland / Win32)
 
@@ -60,7 +60,7 @@ Zero `.c` files: uses a pure-Blood software framebuffer + bitmap font + native L
 - Window & layout: `Peter Window, title, w, h[, "Dark"|"Light"]`, `Peter Show`, `Peter Close`
 - Widgets: `Peter Title, id, text`, `Peter Text, id, expr`, `Peter Button, id, label, handler`, `Peter Input, id, label, initial, handler`, `Peter Toggle, id, label, checked, handler`, `Peter Slider, id, label, val, min, max, handler`, `Peter Progress, id, val, max`, `Peter Badge, id, text[, tone]`, `Peter List, id, list_expr`
 - Canvas stage: `Peter Stage, id, w, h`, `Peter DrawRect, stage_id, x, y, w, h, hex`, `Peter DrawCircle, stage_id, cx, cy, r, hex`, `Peter DrawLine, stage_id, x1, y1, x2, y2, hex`, `Peter ClearStage, stage_id`
-- Updates & keyboard: `Peter Set, id, value_expr`, `Peter OnKey, key, handler` (canonical keys: `Up`, `Down`, `Left`, `Right`, `Space`, `Enter`, `Escape`, `Backspace`, `Tab`, `Any`, lowercase single chars; read via `LastKey()`).
+- Updates, keyboard & mouse: `Peter Set, id, value_expr`, `Peter OnKey, key, handler` (`LastKey()`), `Peter OnMouse, handler`, `Peter OnClick, handler`, `Peter OnMouseUp, handler` (`MouseX()`, `MouseY()`, `MouseDown()`, `MouseDx()`, `MouseDy()`, optional 2-arg `(X, Y)` handler). `Aley PointTo, x, y` rotates the turtle toward `(x, y)`.
 
 Examples:
 - [examples/hello.jvstus](examples/hello.jvstus) — variables, automatic types, `TypeOf`, comments, and `Bob`.
@@ -71,6 +71,8 @@ Examples:
 - [examples/selfhost_mini.jvstus](examples/selfhost_mini.jvstus) — compact mini `jvstus`-in-`jvstus` interpreter using `Map`, `Fs`, `Text`, and `Sys`.
 - [examples/aley_art.jvstus](examples/aley_art.jvstus) — vibrant Scratch-style geometric spiral & star using `Aley` and `Import Color`.
 - [examples/aley_draw.jvstus](examples/aley_draw.jvstus) — interactive WASD / Arrow-key + Space `Aley` Etch-a-Sketch using `Peter OnKey` and `LastKey()`.
+- [examples/aley_paint.jvstus](examples/aley_paint.jvstus) — interactive mouse freehand painter using `Peter OnClick`/`OnMouse`/`OnMouseUp`.
+- [examples/aley_cube3d.jvstus](examples/aley_cube3d.jvstus) — interactive 3D wireframe cube rotated live by dragging the mouse (`MouseDx`/`MouseDy`, `MathSin`/`MathCos`, `Aley`).
 
 ## Arch Linux (AUR)
 

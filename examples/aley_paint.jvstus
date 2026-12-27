@@ -1,0 +1,54 @@
+#!/usr/bin/env jvstus
+# Interactive Mouse Freehand Paint (v0.8.2)
+
+NeuerFall StartDraw, X, Y
+  Aley Up
+  Aley GoTo, X, Y
+  Aley Down
+  Aley Stamp
+Efraumas
+
+NeuerFall MoveDraw
+  Fall MouseDown(), ==, True
+    Aley GoTo, MouseX(), MouseY()
+  Efraumas
+Efraumas
+
+NeuerFall StopDraw
+  Aley Up
+Efraumas
+
+NeuerFall ColorWarm
+  Aley Color, "#D97757"
+Efraumas
+
+NeuerFall ColorMint
+  Aley Color, "#78B89A"
+Efraumas
+
+NeuerFall ColorSky
+  Aley Color, "#89A6D6"
+Efraumas
+
+NeuerFall DoClear
+  Aley Clear
+Efraumas
+
+Peter Window, "Aley Mouse Paint", 540, 440, "Dark"
+Peter Title, "t", "Click & drag to paint"
+Peter Button, "b1", "Terracotta", "ColorWarm"
+Peter Button, "b2", "Mint", "ColorMint"
+Peter Button, "b3", "Sky", "ColorSky"
+Peter Button, "bc", "Clear", "DoClear"
+Peter Stage, "canvas", 480, 320
+
+Aley Bg, "#141413"
+Aley Clear
+Aley Color, "#D97757"
+Aley Size, 4
+Aley Up
+
+Peter OnClick, "StartDraw"
+Peter OnMouse, "MoveDraw"
+Peter OnMouseUp, "StopDraw"
+Peter Show

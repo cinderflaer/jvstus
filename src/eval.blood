@@ -632,7 +632,7 @@ priv fn eval_compare(lv: Value, op: CmpOp, rv: Value, line: u64) -> bool fails {
 }
 
 priv fn is_builtin_fn(name: str) -> bool {
-    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Keys" || name == "Values" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf" || name == "AleyX" || name == "AleyY" || name == "AleyAngle" || name == "LastKey"
+    name == "Len" || name == "Has" || name == "Find" || name == "Insert" || name == "Remove" || name == "Keys" || name == "Values" || name == "Pick" || name == "Int" || name == "Str" || name == "PeterVal" || name == "TypeOf" || name == "AleyX" || name == "AleyY" || name == "AleyAngle" || name == "LastKey" || name == "MouseX" || name == "MouseY" || name == "MouseDown" || name == "MouseDx" || name == "MouseDy"
 }
 
 priv fn expect_arity(name: str, args: Vec<Value>, expected: u64, line: u64) fails { RuntimeError } {
@@ -869,6 +869,26 @@ priv fn eval_builtin(mut env: Env, name: str, args: Vec<Value>, line: u64) -> Va
     if (name == "LastKey") {
         expect_arity(name, args, 0, line)?
         return .Str(env.ui.last_key.clone())
+    }
+    if (name == "MouseX") {
+        expect_arity(name, args, 0, line)?
+        return .Int(env.ui.mouse_x)
+    }
+    if (name == "MouseY") {
+        expect_arity(name, args, 0, line)?
+        return .Int(env.ui.mouse_y)
+    }
+    if (name == "MouseDown") {
+        expect_arity(name, args, 0, line)?
+        return .Bool(env.ui.mouse_down)
+    }
+    if (name == "MouseDx") {
+        expect_arity(name, args, 0, line)?
+        return .Int(env.ui.mouse_dx)
+    }
+    if (name == "MouseDy") {
+        expect_arity(name, args, 0, line)?
+        return .Int(env.ui.mouse_dy)
     }
     if (name == "PeterVal") {
         expect_arity(name, args, 1, line)?
@@ -1333,6 +1353,21 @@ priv fn exec_ui_action(mut env: Env, action: UiAction, vals: Vec<Value>, line: u
             let handler = expect_ui_str(vals, 1, "on_key", line)?
             env.ui.bind_key(key, handler)
         }
+        .OnMouse => {
+            expect_ui_arity_exact("on_mouse", n, 1, line)?
+            let handler = expect_ui_str(vals, 0, "on_mouse", line)?
+            env.ui.set_mouse_handler("move", handler)
+        }
+        .OnClick => {
+            expect_ui_arity_exact("on_click", n, 1, line)?
+            let handler = expect_ui_str(vals, 0, "on_click", line)?
+            env.ui.set_mouse_handler("down", handler)
+        }
+        .OnMouseUp => {
+            expect_ui_arity_exact("on_mouse_up", n, 1, line)?
+            let handler = expect_ui_str(vals, 0, "on_mouse_up", line)?
+            env.ui.set_mouse_handler("up", handler)
+        }
     }
 }
 
@@ -1402,6 +1437,12 @@ priv fn exec_aley_action(mut env: Env, action: AleyAction, vals: Vec<Value>, lin
             expect_ui_arity_exact("Aley Bg", n, 1, line)?
             let hex = expect_ui_str(vals, 0, "Aley Bg", line)?
             env.ui.aley_bg(hex)
+        }
+        .PointTo => {
+            expect_ui_arity_exact("Aley PointTo", n, 2, line)?
+            let tx = expect_ui_int(vals, 0, "Aley PointTo", line)?
+            let ty = expect_ui_int(vals, 1, "Aley PointTo", line)?
+            env.ui.aley_point_to(tx.to_f64(), ty.to_f64())
         }
     }
 }
@@ -2156,9 +2197,28 @@ pub fn dispatch_ui_event(mut env: Env, ev: UiEvent, mut out: Vec<str>) -> bool f
                 fail RuntimeError { line: 0, message: "handler '$h' expects 1 argument, but event provided none" }
             }
         }
-    } else if (param_count > 1) {
+    } else if (param_count == 2) {
+        match (ev.arg) {
+            .None => {
+                call_args.push(.IntLit(env.ui.mouse_x))
+                call_args.push(.IntLit(env.ui.mouse_y))
+            }
+            .Str(_) => {
+                let h = ev.handler
+                fail RuntimeError { line: 0, message: "handler '$h' expects 2 arguments, got single event arg" }
+            }
+            .Int(_) => {
+                let h = ev.handler
+                fail RuntimeError { line: 0, message: "handler '$h' expects 2 arguments, got single event arg" }
+            }
+            .Bool(_) => {
+                let h = ev.handler
+                fail RuntimeError { line: 0, message: "handler '$h' expects 2 arguments, got single event arg" }
+            }
+        }
+    } else if (param_count > 2) {
         let h = ev.handler
-        fail RuntimeError { line: 0, message: "handler '$h' expects $param_count arguments (UI handlers accept 0 or 1)" }
+        fail RuntimeError { line: 0, message: "handler '$h' expects $param_count arguments (UI handlers accept 0, 1, or 2)" }
     }
     let _ = invoke_func_pure(mut env, ev.handler, call_args, 0, mut out)?
     !env.returned && env.ui.open

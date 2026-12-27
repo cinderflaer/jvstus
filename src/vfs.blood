@@ -101,7 +101,7 @@ pub fn Vfs.default_linux() -> Vfs {
     let _ = v.dirs.insert("/home")
     let _ = v.dirs.insert("/home/jvstus")
     let _ = v.dirs.insert("/tmp")
-    v.files.insert("/etc/os-release", "NAME=\"jvstusOS\"\nVERSION=\"0.8.1 (Bullshit Edition)\"\nID=jvstus\n")
+    v.files.insert("/etc/os-release", "NAME=\"jvstusOS\"\nVERSION=\"0.8.2 (Bullshit Edition)\"\nID=jvstus\n")
     v.files.insert("/etc/hostname", "jvstus-box\n")
     v.files.insert("/etc/motd", "Welcome to jvstusOS — Space separates command & args, comma separates args.\n")
     v.files.insert("/home/jvstus/hello.jvstus", "Bob \"Hallo aus /home/jvstus/hello.jvstus!\"\n")

@@ -19,7 +19,7 @@ pub fn is_stdlib_name(name: str) -> bool {
 pub fn stdlib_owner(name: str) -> Option<str> {
     if (name == "MathAbs" || name == "MathMin" || name == "MathMax" || name == "MathClamp"
         || name == "MathPow" || name == "MathSqrt" || name == "MathDiv" || name == "MathMod"
-        || name == "MathSign") {
+        || name == "MathSign" || name == "MathSin" || name == "MathCos" || name == "MathAtan2") {
         return .Some("Math")
     }
     if (name == "TextUpper" || name == "TextLower" || name == "TextTrim" || name == "TextSplit"
@@ -105,6 +105,64 @@ priv fn stdlib_list(v: Value, name: str, line: u64) -> Vec<Value> fails { Runtim
 }
 
 // --- Math ---
+
+priv const MATH_PI: f64 = 3.14159265358979323846
+
+priv fn math_round_i64(x: f64) -> i64 {
+    if (x >= 0.0) {
+        (x + 0.5).to_i64()
+    } else {
+        (x - 0.5).to_i64()
+    }
+}
+
+priv fn math_fabs(v: f64) -> f64 {
+    if (v < 0.0) { -v } else { v }
+}
+
+priv fn math_sin_deg(deg: i64) -> f64 {
+    let d = deg % 360
+    let norm = if (d < 0) { d + 360 } else { d }
+    let rad = norm.to_f64() * MATH_PI / 180.0
+    // Range-reduce to [-PI, PI]
+    let x = if (rad > MATH_PI) { rad - 2.0 * MATH_PI } else { rad }
+    let sign = if (x < 0.0) { -1.0 } else { 1.0 }
+    let ax = math_fabs(x)
+    let r = if (ax > MATH_PI * 0.5) { MATH_PI - ax } else { ax }
+    let r2 = r * r
+    let s = r * (1.0 - r2 / 6.0 * (1.0 - r2 / 20.0 * (1.0 - r2 / 42.0 * (1.0 - r2 / 72.0))))
+    sign * s
+}
+
+priv fn math_cos_deg(deg: i64) -> f64 {
+    math_sin_deg(deg + 90)
+}
+
+priv fn math_atan_unit(z: f64) -> f64 {
+    let z2 = z * z
+    z * (0.9998660 - z2 * (0.3302995 - z2 * (0.1801410 - z2 * (0.0851330 - z2 * 0.0208351))))
+}
+
+priv fn math_atan2_deg(dy: i64, dx: i64) -> i64 {
+    if (dx == 0 && dy == 0) {
+        return 0
+    }
+    let fx = dx.to_f64()
+    let fy = dy.to_f64()
+    let ax = math_fabs(fx)
+    let ay = math_fabs(fy)
+    let base = if (ay <= ax) {
+        math_atan_unit(ay / ax)
+    } else {
+        MATH_PI * 0.5 - math_atan_unit(ax / ay)
+    }
+    let rad = if (fx >= 0.0) {
+        if (fy >= 0.0) { base } else { -base }
+    } else {
+        if (fy >= 0.0) { MATH_PI - base } else { -(MATH_PI - base) }
+    }
+    math_round_i64(rad * 180.0 / MATH_PI)
+}
 
 priv fn eval_math(name: str, args: Vec<Value>, line: u64) -> Value fails { RuntimeError } {
     if (name == "MathAbs") {
@@ -216,6 +274,22 @@ priv fn eval_math(name: str, args: Vec<Value>, line: u64) -> Value fails { Runti
         stdlib_arity(name, args, 1, line)?
         let x = stdlib_int(args[0], name, line)?
         return .Int(if (x > 0) { 1 } else if (x < 0) { -1 } else { 0 })
+    }
+    if (name == "MathSin") {
+        stdlib_arity(name, args, 1, line)?
+        let deg = stdlib_int(args[0], name, line)?
+        return .Int(math_round_i64(math_sin_deg(deg) * 1000.0))
+    }
+    if (name == "MathCos") {
+        stdlib_arity(name, args, 1, line)?
+        let deg = stdlib_int(args[0], name, line)?
+        return .Int(math_round_i64(math_cos_deg(deg) * 1000.0))
+    }
+    if (name == "MathAtan2") {
+        stdlib_arity(name, args, 2, line)?
+        let dy = stdlib_int(args[0], name, line)?
+        let dx = stdlib_int(args[1], name, line)?
+        return .Int(math_atan2_deg(dy, dx))
     }
     fail RuntimeError { line: line, message: "unknown Math function '$name'" }
 }
@@ -1052,7 +1126,7 @@ priv fn eval_sys(env: Env, name: str, args: Vec<Value>, line: u64) -> Value fail
     }
     if (name == "SysVersion") {
         stdlib_arity(name, args, 0, line)?
-        return .Str("0.8.1")
+        return .Str("0.8.2")
     }
     if (name == "SysCwd") {
         stdlib_arity(name, args, 0, line)?

@@ -1,6 +1,6 @@
 namespace jvstus
 
-priv const VERSION: str = "jvstus 0.8.1"
+priv const VERSION: str = "jvstus 0.8.2"
 
 priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     let bytes = std.bytes.of_str(s)
@@ -46,7 +46,7 @@ Keywords (Strict PascalCase, Automatic Types):
 Builtins (Strict PascalCase):
   Len(x)  Has(col, v)  Find(list, v)  Insert(list, i, v)  Remove(col, k)
   Keys(map)  Values(map)  Pick(a, b)  Int(x)  Str(x)  PeterVal(id)  TypeOf(x)
-  AleyX()  AleyY()  AleyAngle()  LastKey()"
+  AleyX()  AleyY()  AleyAngle()  LastKey()  MouseX()  MouseY()  MouseDown()  MouseDx()  MouseDy()"
     write_stdout_line(help)
 }
 
