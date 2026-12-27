@@ -38,12 +38,19 @@ pub enum UiAction {
 }
 
 @derive(Eq)
+pub struct MapEntry {
+    pub key: Expr
+    pub value: Expr
+}
+
+@derive(Eq)
 pub enum Expr {
     StrLit(str)
     IntLit(i64)
     BoolLit(bool)
     Var(str)
     ListLit(Vec<Expr>)
+    MapLit(Vec<MapEntry>)
     Index { base: Box<Expr>, index: Box<Expr> }
     Call { name: str, args: Vec<Expr> }
 }

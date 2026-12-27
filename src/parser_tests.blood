@@ -322,6 +322,60 @@ test "list_literals_and_indexing" {
     })
 }
 
+test "map_literals_and_indexing" {
+    let m0 = parse_line("Eli empty, {}", 1)?
+    assert m0 == .Some(.Eli { name: "empty", value: .MapLit([]), line: 1 })
+
+    let m1 = parse_line("Eli cfg, {\"a\": 1, \"b\": [2, 3]}", 2)?
+    assert m1 == .Some(.Eli {
+        name: "cfg",
+        value: .MapLit([
+            MapEntry { key: .StrLit("a"), value: .IntLit(1) },
+            MapEntry { key: .StrLit("b"), value: .ListLit([.IntLit(2), .IntLit(3)]) },
+        ]),
+        line: 2,
+    })
+
+    let nested = parse_line("Bob {\"u\": {\"x\": 1}}[\"u\"][\"x\"]", 3)?
+    assert nested == .Some(.Bob {
+        args: [.Index {
+            base: Box.new(.Index {
+                base: Box.new(.MapLit([
+                    MapEntry {
+                        key: .StrLit("u"),
+                        value: .MapLit([MapEntry { key: .StrLit("x"), value: .IntLit(1) }]),
+                    },
+                ])),
+                index: Box.new(.StrLit("u")),
+            }),
+            index: Box.new(.StrLit("x")),
+        }],
+        line: 3,
+    })
+
+    let w1 = parse_line("Eli M[\"x\"], 42", 4)?
+    assert w1 == .Some(.EliIndex {
+        name: "M",
+        indices: [.StrLit("x")],
+        value: .IntLit(42),
+        line: 4,
+    })
+
+    let w2 = parse_line("Eli M[\"a\"][\"b\"], \"ok\"", 5)?
+    assert w2 == .Some(.EliIndex {
+        name: "M",
+        indices: [.StrLit("a"), .StrLit("b")],
+        value: .StrLit("ok"),
+        line: 5,
+    })
+
+    let r1 = parse_line("Bob M[\"x\"]", 6)?
+    assert r1 == .Some(.Bob {
+        args: [.Index { base: Box.new(.Var("M")), index: Box.new(.StrLit("x")) }],
+        line: 6,
+    })
+}
+
 test "bait_rage_parsing" {
     let b1 = parse_line("Bait Rage", 1)?
     assert b1 == .Some(.Bait { kind: .Rage, args: [], line: 1 })
@@ -409,6 +463,13 @@ test "parse_errors" {
         "Bob 1]",
         "Bob ([1, 2)]",
         "Bob a[]",
+        "Bob {",
+        "Bob }",
+        "Bob {\"a\"}",
+        "Bob {\"a\": }",
+        "Bob {: 1}",
+        "Bob {\"a\": 1]",
+        "Bob [{\"a\": 1})",
         "Eli regal[], \"x\"",
         "Eli 123[1], \"x\"",
         "Eli a[1]: Str, \"x\"",

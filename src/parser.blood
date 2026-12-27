@@ -178,7 +178,13 @@ priv fn find_matching_close(raw: str, open_pos: u64, open_ch: u8, close_ch: u8, 
             }
         }
     }
-    let msg = if (close_ch == ']') { "unclosed '['" } else { "unclosed '('" }
+    let msg = if (close_ch == ']') {
+        "unclosed '['"
+    } else if (close_ch == '}') {
+        "unclosed '{'"
+    } else {
+        "unclosed '('"
+    }
     fail ParseError {
         line: line_no,
         col: col + open_pos,
@@ -213,6 +219,10 @@ priv fn find_primary_end(raw: str, line_no: u64, col: u64) -> u64 fails { ParseE
     }
     if (first == '[') {
         let close = find_matching_close(raw, 0, '[', ']', line_no, col)?
+        return close + 1
+    }
+    if (first == '{') {
+        let close = find_matching_close(raw, 0, '{', '}', line_no, col)?
         return close + 1
     }
     let in_quote: u8 = 0
@@ -261,6 +271,53 @@ priv fn parse_list_lit(raw: str, line_no: u64, col: u64) -> Expr fails { ParseEr
     .ListLit(items)
 }
 
+priv fn parse_map_lit(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError } {
+    let inner_span = trim_span(raw, 1, raw.len() - 1)
+    let entries: Vec<MapEntry> = []
+    if (inner_span.start < inner_span.end) {
+        let inner = copy_slice(raw, inner_span.start, inner_span.end)
+        let raw_args = split_comma_args(inner, col + inner_span.start, line_no)?
+        for a in raw_args {
+            if (a.text.is_empty()) {
+                fail ParseError {
+                    line: line_no,
+                    col: a.col,
+                    message: "empty entry in map literal",
+                }
+            }
+            let .Some(colon_pos) = find_top_colon(a.text) else {
+                fail ParseError {
+                    line: line_no,
+                    col: a.col,
+                    message: "expected ':' in map entry",
+                }
+            }
+            let key_span = trim_span(a.text, 0, colon_pos)
+            if (key_span.start >= key_span.end) {
+                fail ParseError {
+                    line: line_no,
+                    col: a.col + colon_pos,
+                    message: "missing key before ':' in map entry",
+                }
+            }
+            let val_span = trim_span(a.text, colon_pos + 1, a.text.len())
+            if (val_span.start >= val_span.end) {
+                fail ParseError {
+                    line: line_no,
+                    col: a.col + colon_pos + 1,
+                    message: "missing value after ':' in map entry",
+                }
+            }
+            let key_str = copy_slice(a.text, key_span.start, key_span.end)
+            let val_str = copy_slice(a.text, val_span.start, val_span.end)
+            let key_expr = parse_expr(key_str, line_no, a.col + key_span.start)?
+            let val_expr = parse_expr(val_str, line_no, a.col + val_span.start)?
+            entries.push(MapEntry { key: key_expr, value: val_expr })
+        }
+    }
+    .MapLit(entries)
+}
+
 priv fn parse_primary_expr(raw: str, line_no: u64, col: u64) -> Expr fails { ParseError } {
     if (raw.is_empty()) {
         fail ParseError {
@@ -276,6 +333,9 @@ priv fn parse_primary_expr(raw: str, line_no: u64, col: u64) -> Expr fails { Par
     }
     if (first == '[') {
         return parse_list_lit(raw, line_no, col)?
+    }
+    if (first == '{') {
+        return parse_map_lit(raw, line_no, col)?
     }
     let maybe_call = try_parse_call(raw, line_no, col)?
     if (maybe_call is .Some(call)) {
@@ -366,9 +426,9 @@ priv fn find_top_colon(raw: str) -> Option<u64> {
             }
         } else if (b == '"' || b == '\'') {
             in_quote = b
-        } else if (b == '(' || b == '[') {
+        } else if (b == '(' || b == '[' || b == '{') {
             depth += 1
-        } else if ((b == ')' || b == ']') && depth > 0) {
+        } else if ((b == ')' || b == ']' || b == '}') && depth > 0) {
             depth -= 1
         } else if (b == ':' && depth == 0) {
             return .Some(i)

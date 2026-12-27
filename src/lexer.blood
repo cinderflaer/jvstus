@@ -137,20 +137,41 @@ priv fn split_comma_args(src: str, base_col: u64, line_no: u64) -> Vec<ArgSlice>
         } else if (b == '[') {
             delims.push(']')
             delim_cols.push(base_col + i)
-        } else if (b == ')' || b == ']') {
+        } else if (b == '{') {
+            delims.push('}')
+            delim_cols.push(base_col + i)
+        } else if (b == ')' || b == ']' || b == '}') {
             let expected = delims.pop() catch {
                 NotFound { .. } => fail ParseError {
                     line: line_no,
                     col: base_col + i,
-                    message: if (b == ')') { "unmatched ')'" } else { "unmatched ']'" },
+                    message: if (b == ')') {
+                        "unmatched ')'"
+                    } else if (b == ']') {
+                        "unmatched ']'"
+                    } else {
+                        "unmatched '}'"
+                    },
                 }
             }
             let _ = delim_cols.pop() catch {
                 NotFound { .. } => 0
             }
             if (expected != b) {
-                let got_s = if (b == ')') { ")" } else { "]" }
-                let exp_s = if (expected == ')') { ")" } else { "]" }
+                let got_s = if (b == ')') {
+                    ")"
+                } else if (b == ']') {
+                    "]"
+                } else {
+                    "}"
+                }
+                let exp_s = if (expected == ')') {
+                    ")"
+                } else if (expected == ']') {
+                    "]"
+                } else {
+                    "}"
+                }
                 fail ParseError {
                     line: line_no,
                     col: base_col + i,
@@ -179,7 +200,13 @@ priv fn split_comma_args(src: str, base_col: u64, line_no: u64) -> Vec<ArgSlice>
     if (!delims.is_empty()) {
         let open_delim = delims.pop() catch { NotFound { .. } => ')' }
         let open_col = delim_cols.pop() catch { NotFound { .. } => base_col }
-        let msg = if (open_delim == ')') { "unclosed '('" } else { "unclosed '['" }
+        let msg = if (open_delim == ')') {
+            "unclosed '('"
+        } else if (open_delim == ']') {
+            "unclosed '['"
+        } else {
+            "unclosed '{'"
+        }
         fail ParseError {
             line: line_no,
             col: open_col,
