@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>jvstus v0.4 — Online Interpreter</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="wordmark">jvstus</span>
+        <span class="version-pill">v0.4</span>
+        <span class="tagline">esoteric bullshit scripting language</span>
+      </div>
+
+      <div class="toolbar-actions">
+        <label class="preset-label" for="preset-select">Preset</label>
+        <select id="preset-select" aria-label="Load example preset">
+          <option value="ui_stage">Native UI + Stage</option>
+          <option value="layers">Scratch Layers 23×4</option>
+          <option value="countdown">Countdown &amp; Functions</option>
+          <option value="bait_rage">Bait Rage</option>
+        </select>
+
+        <button id="run-btn" class="btn btn-primary" type="button" title="Run program (Ctrl+Enter)">
+          Run <kbd>Ctrl+↵</kbd>
+        </button>
+        <button id="reset-ui-btn" class="btn btn-ghost" type="button" title="Clear replayed UI events and re-run">
+          Reset UI
+        </button>
+        <a
+          class="btn btn-link"
+          href="https://github.com/cinderflaer/jvstus"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          GitHub
+        </a>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="pane editor-pane" aria-label="Source code editor">
+        <div class="pane-header">
+          <span class="pane-title">script.jvstus</span>
+          <span class="pane-meta" id="editor-meta">0 lines</span>
+        </div>
+
+        <div class="editor-shell">
+          <pre class="gutter" id="line-gutter" aria-hidden="true">1</pre>
+          <textarea
+            id="code-editor"
+            spellcheck="false"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            aria-label="jvstus source code"
+          ></textarea>
+        </div>
+
+        <details class="stdin-drawer" id="stdin-drawer">
+          <summary>
+            <span>stdin (<code>tom</code>)</span>
+            <span class="pane-meta" id="stdin-count">0 lines</span>
+          </summary>
+          <textarea
+            id="stdin-input"
+            rows="3"
+            spellcheck="false"
+            placeholder="One line per tom prompt..."
+            aria-label="Standard input lines for tom"
+          ></textarea>
+        </details>
+      </section>
+
+      <section class="right-column">
+        <section class="pane preview-pane" aria-label="Native UI preview">
+          <div class="pane-header">
+            <span class="pane-title">Native UI Preview</span>
+            <span class="pane-meta" id="preview-meta">idle</span>
+          </div>
+          <div class="preview-body" id="preview-body">
+            <div class="empty-state" id="empty-state">
+              <p class="empty-title">No UI window open</p>
+              <p class="empty-hint">
+                Add <code>ui window</code> and <code>ui show</code> to render an interactive native window preview.
+              </p>
+              <button id="load-ui-preset-btn" class="btn btn-ghost" type="button">
+                Load Native UI + Stage
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="pane console-pane" aria-label="Console output">
+          <div class="pane-header">
+            <span class="pane-title">Console Output</span>
+            <div class="console-metrics">
+              <span class="metric-pill" id="event-count" hidden>0 events</span>
+              <span class="metric-pill" id="exit-pill">ready</span>
+              <span class="metric-time" id="duration-ms">—</span>
+            </div>
+          </div>
+          <div class="console-body" id="console-body" role="status" aria-live="polite">
+            <div class="console-placeholder">Press Run (Ctrl+Enter) to execute script.jvstus.</div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
