@@ -1070,7 +1070,7 @@ const server = http.createServer(async (req, res) => {
   const urlPath = parsedUrl.pathname;
 
   if (req.method === "GET" && urlPath === "/api/health") {
-    sendJson(res, 200, { ok: true, version: "0.7.0" });
+    sendJson(res, 200, { ok: true, version: "0.8.0" });
     return;
   }
 

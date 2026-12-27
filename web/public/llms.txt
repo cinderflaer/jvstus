@@ -1,11 +1,11 @@
-# jvstus v0.7.0
+# jvstus v0.8.0
 
-> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.25 with **automatic types**, **first-class Maps** (`{}`), **10 built-in standard libraries** (`Import`, incl. `Fs` Virtual Linux FS & `Sys`), a native Wayland/Win32 UI library (`Peter`), and Scratch-style 1-based lists/layers.
+> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.25 with **automatic types**, **first-class Maps** (`{}`), **10 built-in standard libraries** (`Import`, incl. `Fs` Virtual Linux FS & `Sys`), **Scratch-style Pen (`Aley`)**, and a native Wayland/Win32 UI library (`Peter`).
 
-Website / Online IDE (with live SSE rooms + interactive Linux FS!): https://jvstus.xenoo.dev/
+Website / Online IDE (with live SSE rooms + Room Chat + Linux FS!): https://jvstus.xenoo.dev/
 Docs (DE / EN): https://jvstus.xenoo.dev/docs
 Run API: POST https://jvstus.xenoo.dev/api/run (JSON: `{ "code": "...", "stdin": [], "args": [], "fs": {}, "events": [], "seed": 42 }`)
-Health API: GET https://jvstus.xenoo.dev/api/health -> `{"ok":true,"version":"0.7.0"}`
+Health API: GET https://jvstus.xenoo.dev/api/health -> `{"ok":true,"version":"0.8.0"}`
 Repository: https://github.com/cinderflaer/jvstus
 
 ## Strict Syntax Rules (v0.7.0)
@@ -32,6 +32,7 @@ Repository: https://github.com/cinderflaer/jvstus
 - `Tom <name>[, <prompt>]` — Read one line from stdin into a variable.
 - `Bait Rage[, <msg>...]` — Crash immediately with `RuntimeError` (`exit_code: 1`).
 - `Peter <Subcommand>[, <expr>...]` — Native Wayland / Win32 / Web Preview UI widgets & Stage.
+- `Aley <Action>[, <expr>...]` — Scratch-style pen/turtle extension (12 strict PascalCase actions: `Down`, `Up`, `Clear`, `Stamp`, `Home` [0 args]; `Color`, `Size`, `Move`, `Turn`, `Angle`, `Bg` [1 arg]; `GoTo` [2 args]). Reporters: `AleyX()`, `AleyY()`, `AleyAngle()`.
 - `Import <Library>` / `Import "file.jvstus"` — Built-in stdlib or script import (resolves against the Virtual Linux FS in `--web-json`!).
 
 ## Core Builtins (12)
@@ -69,4 +70,4 @@ Veg 0
 
 ## CLI Modes
 
-`./jvstus script.jvstus [args...]`, `./jvstus -e 'Bob "hi"'`, `./jvstus -`, `./jvstus --repl`, `./jvstus --web-json`, `./jvstus -v` (`jvstus 0.7.0`), `./jvstus -h`.
+`./jvstus script.jvstus [args...]`, `./jvstus -e 'Bob "hi"'`, `./jvstus -`, `./jvstus --repl`, `./jvstus --web-json`, `./jvstus -v` (`jvstus 0.8.0`), `./jvstus -h`.

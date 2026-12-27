@@ -2,7 +2,7 @@
   "use strict";
 
   const BLOCK_KW = new Set(["Fall", "Veganos", "NeuerFall", "Efraumas", "Veg"]);
-  const CMD_KW = new Set(["Bob", "Eli", "Mas", "Prod", "Tom", "Peter", "Import"]);
+  const CMD_KW = new Set(["Bob", "Eli", "Mas", "Prod", "Tom", "Peter", "Aley", "Import"]);
   const RAGE_KW = new Set(["Bait", "Rage"]);
   const STDLIBS = new Set([
     "Math",
@@ -41,6 +41,10 @@
     "JsonEncode", "JsonDecode",
     "FsRead", "FsWrite", "FsAppend", "FsExists", "FsList", "FsDelete", "FsMkdir",
     "SysArgs", "SysOs", "SysVersion", "SysCwd",
+    "AleyX", "AleyY", "AleyAngle",
+  ]);
+  const ALEY_ACTIONS = new Set([
+    "Down", "Up", "Clear", "Color", "Size", "Move", "Turn", "Angle", "GoTo", "Stamp", "Home", "Bg",
   ]);
   const UI_ACTIONS = new Set([
     "Window",
@@ -101,6 +105,7 @@
 
     let isFirstToken = true;
     let expectUiAction = false;
+    let expectAleyAction = false;
     let expectRage = false;
     let expectLib = false;
 
@@ -182,6 +187,8 @@
           cls = "hl-type";
         } else if (expectUiAction && UI_ACTIONS.has(word)) {
           cls = "hl-ui-sub";
+        } else if (expectAleyAction && ALEY_ACTIONS.has(word)) {
+          cls = "hl-ui-sub";
         } else if (expectRage && word === "Rage") {
           cls = "hl-kw-rage";
         } else if (isFirstToken) {
@@ -193,6 +200,7 @@
           } else if (CMD_KW.has(word)) {
             cls = "hl-kw-cmd";
             if (word === "Peter") expectUiAction = true;
+            else if (word === "Aley") expectAleyAction = true;
             else if (word === "Import") expectLib = true;
           } else if (nextChar === "(" || BUILTINS.has(word)) {
             cls = "hl-builtin";
@@ -209,6 +217,7 @@
         i = j;
         if (isFirstToken) isFirstToken = false;
         if (word !== "Peter") expectUiAction = false;
+        if (word !== "Aley") expectAleyAction = false;
         if (word !== "Bait") expectRage = false;
         if (word !== "Import") expectLib = false;
         continue;

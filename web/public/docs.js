@@ -3,10 +3,10 @@
 
   const DOCS_CONTENT = {
     en: {
-      eyebrow: "jvstus v0.7.0 Reference",
-      title: "Maps, Fake Linux FS, SysArgs & 10 stdlibs.",
+      eyebrow: "jvstus v0.8.0 Reference",
+      title: "Scratch Pen (`Aley`), Maps, Fake Linux FS & 10 stdlibs.",
       lead:
-        "jvstus v0.7.0 adds first-class Maps ({}), Import Fs (real host FS on CLI, interactive 64-file Linux VFS in the browser), Import Sys (SysArgs/SysOs/SysVersion/SysCwd), and enough power to write a mini jvstus interpreter in jvstus itself.",
+        "jvstus v0.8.0 adds Aley — a Scratch-style turtle/pen drawing keyword with smooth round strokes, custom stage backgrounds, and a live directional arrow — alongside automatic types, Maps ({}), Import Fs/Sys, and Peter native Wayland/Win32 UI.",
       tocTitle: "On this page",
       tryBtn: "Try in Playground",
       openPlayground: "Open Playground",
@@ -152,32 +152,30 @@ Bob "dice 1..6:", Pick(1, 6), "| type:", TypeOf(bag)`,
         },
         {
           id: "native-ui",
-          nav: "Peter UI & Stage",
-          title: "Native Peter widgets & Stage canvas",
+          nav: "Aley Pen & Peter UI",
+          title: "Scratch-Style Aley Pen & Peter Native UI",
           intro:
-            "jvstus ships a pure-Blood Wayland (Linux) + Win32 GDI (Windows) 2D software framebuffer library (zero .c files!). Locally it opens a real native window; online it renders live in the preview pane and shares state across collaborative rooms.",
+            "Aley gives you a real Scratch-style turtle pen that auto-opens a Stage canvas and draws smooth round strokes — locally in Wayland/Win32 and live in the browser preview!",
           bullets: [
-            "Peter Window, title, w, h[, \"Dark\"|\"Light\"] — configure window size and theme",
-            "Peter Title, id, text  |  Peter Text, id, expr  |  Peter Badge, id, text[, tone]",
-            "Peter Button, id, label, \"handler\"  |  Peter Input, id, label, init, \"handler\"",
-            "Peter Toggle, id, label, checked, \"handler\"  |  Peter Slider, id, label, val, min, max, \"handler\"",
-            "Peter Progress, id, val, max  |  Peter List, id, list_expr",
-            "Peter Stage, id, w, h  |  Peter DrawRect / DrawCircle / DrawLine / ClearStage",
-            "Peter Set, id, value_expr — update any widget dynamically inside a NeuerFall handler",
-            "Peter Show / Peter Close — open the window event loop or close it",
+            "Aley Down / Aley Up / Aley Clear / Aley Stamp / Aley Home (0 extra args)",
+            "Aley Color, \"#RRGGBB\"  |  Aley Size, 1..64  |  Aley Bg, \"#RRGGBB\"",
+            "Aley Move, steps  |  Aley Turn, degrees  |  Aley Angle, degrees  |  Aley GoTo, x, y",
+            "Reporters: AleyX(), AleyY(), AleyAngle()",
+            "Peter Window / Title / Text / Badge / Button / Input / Toggle / Slider / Progress / List / Stage / Show / Close",
           ],
-          code: `NeuerFall on_ping
-  Peter Set, "status", "PINGED"
-  Peter DrawCircle, "stage", 120, 50, 22, "#D97757"
-  Bob "button clicked!"
+          code: `Aley Bg, "#141312"
+Aley Clear
+Aley Home
+Aley Color, "#D97757"
+Aley Size, 3
+Aley Down
+Eli d, 12
+Veganos 24
+  Aley Move, d
+  Aley Turn, 95
+  Mas d, 6
 Efraumas
-
-Peter Window, "Mini Studio", 420, 280, "Dark"
-Peter Title, "hdr", "Hello Peter UI"
-Peter Badge, "status", "READY", "Ok"
-Peter Button, "btn", "Draw Circle", "on_ping"
-Peter Stage, "stage", 240, 100
-Peter DrawRect, "stage", 10, 10, 220, 80, "#2C2B28"
+Bob "Turtle:", AleyX(), AleyY(), AleyAngle()
 Peter Show`,
         },
         {
@@ -201,10 +199,10 @@ Peter Show`,
     },
 
     de: {
-      eyebrow: "jvstus v0.7.0 Referenz",
-      title: "Maps, Fake-Linux-FS, SysArgs & 10 Stdlibs.",
+      eyebrow: "jvstus v0.8.0 Referenz",
+      title: "Scratch-Stift (Aley), Maps, Fake-Linux-FS & 10 Stdlibs.",
       lead:
-        "jvstus v0.7.0 bringt echte Maps ({}), Import Fs (echtes Dateisystem in der CLI, interaktives 64-Datei-Linux-VFS im Browser), Import Sys (SysArgs/SysOs/SysVersion/SysCwd) und genug Power für einen Mini-jvstus-Interpreter in jvstus selbst.",
+        "jvstus v0.8.0 bringt Aley — einen Scratch-artigen Turtle-/Stift-Befehl mit runden Strichen, eigenem Hintergrund und Live-Richtungspfeil — zusammen mit automatischen Typen, Maps ({}), Import Fs/Sys und Peter Wayland/Win32-UI.",
       tocTitle: "Auf dieser Seite",
       tryBtn: "In Playground testen",
       openPlayground: "Zum Playground",
@@ -350,32 +348,30 @@ Bob "Würfel 1..6:", Pick(1, 6), "| Typ:", TypeOf(rucksack)`,
         },
         {
           id: "native-ui",
-          nav: "Peter UI & Stage",
-          title: "Native Peter-Widgets & Stage-Zeichenfläche",
+          nav: "Aley-Stift & Peter UI",
+          title: "Scratch-artiger Aley-Stift & Peter Native UI",
           intro:
-            "jvstus bringt eine reine Blood Wayland- (Linux) und Win32-GDI- (Windows) Software-Framebuffer-Library mit (null .c-Dateien!). Lokal öffnet sich ein echtes natives Fenster; online rendert alles live in der Preview und teilt sich den Zustand in Räumen.",
+            "Aley bringt einen echten Scratch-Turtle-Stift mit, der automatisch eine Stage öffnet und weiche runde Linien zeichnet — lokal unter Wayland/Win32 und live im Browser!",
           bullets: [
-            "Peter Window, title, w, h[, \"Dark\"|\"Light\"] — Fenstergröße und Theme setzen",
-            "Peter Title, id, text  |  Peter Text, id, expr  |  Peter Badge, id, text[, tone]",
-            "Peter Button, id, label, \"handler\"  |  Peter Input, id, label, init, \"handler\"",
-            "Peter Toggle, id, label, checked, \"handler\"  |  Peter Slider, id, label, val, min, max, \"handler\"",
-            "Peter Progress, id, val, max  |  Peter List, id, list_expr",
-            "Peter Stage, id, w, h  |  Peter DrawRect / DrawCircle / DrawLine / ClearStage",
-            "Peter Set, id, value_expr — aktualisiert Widgets dynamisch im NeuerFall-Handler",
-            "Peter Show / Peter Close — öffnet die Event-Loop oder schließt das Fenster",
+            "Aley Down / Aley Up / Aley Clear / Aley Stamp / Aley Home (0 Extra-Args)",
+            "Aley Color, \"#RRGGBB\"  |  Aley Size, 1..64  |  Aley Bg, \"#RRGGBB\"",
+            "Aley Move, schritte  |  Aley Turn, grad  |  Aley Angle, grad  |  Aley GoTo, x, y",
+            "Reporter: AleyX(), AleyY(), AleyAngle()",
+            "Peter Window / Title / Text / Badge / Button / Input / Toggle / Slider / Progress / List / Stage / Show / Close",
           ],
-          code: `NeuerFall on_ping
-  Peter Set, "status", "GEKLICKT"
-  Peter DrawCircle, "stage", 120, 50, 22, "#D97757"
-  Bob "Button geklickt!"
+          code: `Aley Bg, "#141312"
+Aley Clear
+Aley Home
+Aley Color, "#D97757"
+Aley Size, 3
+Aley Down
+Eli d, 12
+Veganos 24
+  Aley Move, d
+  Aley Turn, 95
+  Mas d, 6
 Efraumas
-
-Peter Window, "Mini Studio", 420, 280, "Dark"
-Peter Title, "hdr", "Hallo Peter UI"
-Peter Badge, "status", "BEREIT", "Ok"
-Peter Button, "btn", "Kreis zeichnen", "on_ping"
-Peter Stage, "stage", 240, 100
-Peter DrawRect, "stage", 10, 10, 220, 80, "#2C2B28"
+Bob "Turtle:", AleyX(), AleyY(), AleyAngle()
 Peter Show`,
         },
         {

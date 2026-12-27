@@ -14,6 +14,7 @@
     "Efraumas",
     "Bait",
     "Peter",
+    "Aley",
     "Import",
   ];
   const KEYWORD_SET = new Set(KEYWORDS);
@@ -31,6 +32,25 @@
     "Sys",
   ];
   const STDLIB_SET = new Set(STDLIBS);
+
+  const ALEY_ACTIONS = [
+    "Down", "Up", "Clear", "Color", "Size", "Move", "Turn", "Angle", "GoTo", "Stamp", "Home", "Bg",
+  ];
+  const ALEY_ACTION_SET = new Set(ALEY_ACTIONS);
+  const ALEY_TEMPLATES = {
+    Down: "Down",
+    Up: "Up",
+    Clear: "Clear",
+    Color: 'Color, "#D97757"',
+    Size: "Size, 3",
+    Move: "Move, 40",
+    Turn: "Turn, 90",
+    Angle: "Angle, 0",
+    GoTo: "GoTo, 240, 160",
+    Stamp: "Stamp",
+    Home: "Home",
+    Bg: 'Bg, "#181715"',
+  };
 
   const UI_ACTIONS = [
     "Window",
@@ -71,6 +91,7 @@
     "JsonEncode", "JsonDecode",
     "FsRead", "FsWrite", "FsAppend", "FsExists", "FsList", "FsDelete", "FsMkdir",
     "SysArgs", "SysOs", "SysVersion", "SysCwd",
+    "AleyX", "AleyY", "AleyAngle",
   ];
   const BUILTIN_SET = new Set(BUILTINS);
 
@@ -86,6 +107,10 @@
     peter_val: "PeterVal",
     type_of: "TypeOf",
     typeof: "TypeOf",
+    goto: "GoTo",
+    aley_x: "AleyX",
+    aley_y: "AleyY",
+    aley_angle: "AleyAngle",
     ui: "Peter",
   };
 
@@ -247,6 +272,9 @@
     const uiM = /^(?:Peter|peter|Ui|ui)\s+([A-Za-z_]*)$/.exec(content);
     if (uiM) return { kind: "ui", prefix: uiM[1] };
 
+    const aleyM = /^(?:Aley|aley)\s+([A-Za-z_]*)$/.exec(content);
+    if (aleyM) return { kind: "aley", prefix: aleyM[1] };
+
     const impM = /^(?:Import|import)\s+([A-Za-z_]*)$/.exec(content);
     if (impM) return { kind: "import", prefix: impM[1] };
 
@@ -282,9 +310,22 @@
     } else if (ctx.kind === "ui") {
       if (UI_ACTION_SET.has(word)) return null;
       replacement = findPascalMatch(word, UI_ACTIONS);
+    } else if (ctx.kind === "aley") {
+      if (ALEY_ACTION_SET.has(word)) return null;
+      replacement = findPascalMatch(word, ALEY_ACTIONS, 2);
     } else if (ctx.kind === "import") {
       if (STDLIB_SET.has(word)) return null;
       replacement = findPascalMatch(word, STDLIBS, 2);
+    } else if (ctx.kind === "aley") {
+      for (const act of ALEY_ACTIONS) {
+        if (act.toLowerCase().startsWith(lowerPrefix) && act !== prefix) {
+          items.push({
+            label: act,
+            insert: ALEY_TEMPLATES[act] || act,
+            detail: "Aley pen",
+          });
+        }
+      }
     } else if (ctx.kind === "bait") {
       if (word === "Rage") return null;
       replacement = findPascalMatch(word, ["Rage"], 2);
@@ -390,6 +431,35 @@
             const suggestion = findPascalMatch(sub, UI_ACTIONS);
             if (suggestion) {
               const sStart = offset + lead + uiSub[0].lastIndexOf(sub);
+              diagnostics.push({
+                kind: "typo",
+                line: lineNum,
+                start: sStart,
+                end: sStart + sub.length,
+                from: sub,
+                to: suggestion,
+                label: `L${lineNum}: ${sub} → ${suggestion}`,
+              });
+            }
+          }
+        } else if (cmd === "Aley" || cmd === "aley") {
+          if (cmd !== "Aley") {
+            diagnostics.push({
+              kind: "case",
+              line: lineNum,
+              start: cmdStart,
+              end: cmdEnd,
+              from: cmd,
+              to: "Aley",
+              label: `L${lineNum}: ${cmd} → Aley`,
+            });
+          }
+          const aSub = /^(?:Aley|aley)\s+([A-Za-z_][A-Za-z0-9_]*)/.exec(trimmed);
+          if (aSub && !ALEY_ACTION_SET.has(aSub[1])) {
+            const sub = aSub[1];
+            const suggestion = findPascalMatch(sub, ALEY_ACTIONS, 2);
+            if (suggestion) {
+              const sStart = offset + lead + aSub[0].lastIndexOf(sub);
               diagnostics.push({
                 kind: "typo",
                 line: lineNum,
@@ -609,6 +679,16 @@
             label: act,
             insert: UI_TEMPLATES[act] || act,
             detail: "Peter action",
+          });
+        }
+      }
+    } else if (ctx.kind === "aley") {
+      for (const act of ALEY_ACTIONS) {
+        if (act.toLowerCase().startsWith(lowerPrefix) && act !== prefix) {
+          items.push({
+            label: act,
+            insert: ALEY_TEMPLATES[act] || act,
+            detail: "Aley pen",
           });
         }
       }

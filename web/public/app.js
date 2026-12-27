@@ -2,6 +2,41 @@
   "use strict";
 
   const PRESETS = {
+    aley_art: `#!/usr/bin/env jvstus
+# Scratch-style Aley Pen Art Spiral (jvstus v0.8)
+Import Color
+
+Aley Bg, "#141312"
+Aley Clear
+Aley Home
+Aley Size, 3
+Aley Down
+
+Eli dist, 8
+Eli step, 0
+Veganos 36
+  Fall step, <, 12
+    Aley Color, "#D97757"
+  Efraumas
+  Fall step, >=, 12
+    Prod pct, step, 2
+    Aley Color, ColorMix("#D97757", "#7FB4CA", pct)
+  Efraumas
+  Aley Move, dist
+  Aley Turn, 95
+  Mas dist, 5
+  Mas step, 1
+Efraumas
+
+Aley Up
+Aley GoTo, 48, 28
+Aley Down
+Aley Color, "#6CA97F"
+Aley Size, 6
+Aley Stamp
+Bob "Turtle at:", AleyX(), AleyY(), "Angle:", AleyAngle()
+Peter Show`,
+
     ui_stage: `#!/usr/bin/env jvstus
 # Interactive Scratch + Native Peter UI Demo (jvstus v0.6)
 
@@ -637,7 +672,7 @@ Bob "Unreachable"`,
     btn.textContent = "Load Native UI + Stage";
     btn.addEventListener("click", () => {
       presetSelect.value = "ui_stage";
-      loadPreset("ui_stage");
+      loadPreset("aley_art");
     });
 
     empty.append(title, hint, btn);
@@ -651,7 +686,7 @@ Bob "Unreachable"`,
     executeProgram();
   }
 
-  function drawStageCanvas(canvas, widget) {
+  function drawStageCanvas(canvas, widget, pen) {
     const w = Math.max(1, Number(widget.width) || 320);
     const h = Math.max(1, Number(widget.height) || 160);
     canvas.width = w;
@@ -659,7 +694,13 @@ Bob "Unreachable"`,
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, w, h);
+
+    if (typeof widget.bg === "string" && widget.bg) {
+      ctx.fillStyle = widget.bg;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      ctx.clearRect(0, 0, w, h);
+    }
 
     const shapes = Array.isArray(widget.shapes) ? widget.shapes : [];
     for (const s of shapes) {
@@ -681,16 +722,54 @@ Bob "Unreachable"`,
         );
         ctx.fill();
       } else if (kind === "line") {
+        ctx.lineCap = "butt";
         ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(Number(s.x1) || 0, Number(s.y1) || 0);
+        ctx.lineTo(Number(s.x2) || 0, Number(s.y2) || 0);
+        ctx.stroke();
+      } else if (kind === "stroke") {
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = Math.max(1, Number(s.width) || 2);
         ctx.beginPath();
         ctx.moveTo(Number(s.x1) || 0, Number(s.y1) || 0);
         ctx.lineTo(Number(s.x2) || 0, Number(s.y2) || 0);
         ctx.stroke();
       }
     }
+
+    if (pen && pen.visible && pen.stage_id === widget.id) {
+      const px = Number(pen.x) || 0;
+      const py = Number(pen.y) || 0;
+      const rad = ((Number(pen.angle) || 0) * Math.PI) / 180;
+      const pcolor = typeof pen.color === "string" && pen.color ? pen.color : "#D97757";
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(rad);
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-7, -6);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-7, 6);
+      ctx.closePath();
+      if (pen.down) {
+        ctx.fillStyle = pcolor;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#EAE6DD";
+        ctx.stroke();
+      } else {
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = pcolor;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
-  function renderWidget(w) {
+  function renderWidget(w, pen) {
     const kind = String(w.kind || w.type || "").toLowerCase();
 
     if (kind === "title") {
@@ -898,7 +977,7 @@ Bob "Unreachable"`,
       wrap.className = "w-stage-wrap";
       const canvas = document.createElement("canvas");
       canvas.className = "w-stage-canvas";
-      drawStageCanvas(canvas, w);
+      drawStageCanvas(canvas, w, pen);
       wrap.appendChild(canvas);
       return wrap;
     }
@@ -940,7 +1019,7 @@ Bob "Unreachable"`,
 
     const widgets = Array.isArray(ui.widgets) ? ui.widgets : [];
     for (const w of widgets) {
-      const node = renderWidget(w);
+      const node = renderWidget(w, ui.pen || null);
       if (node) content.appendChild(node);
     }
 
@@ -1897,7 +1976,7 @@ Bob "Unreachable"`,
   if (loadUiPresetBtn) {
     loadUiPresetBtn.addEventListener("click", () => {
       presetSelect.value = "ui_stage";
-      loadPreset("ui_stage");
+      loadPreset("aley_art");
     });
   }
 
@@ -1984,7 +2063,7 @@ Bob "Unreachable"`,
   syncAutofixButton();
   applyLang(currentLang);
   setView(currentView, false);
-  loadPreset("ui_stage");
+  loadPreset("aley_art");
   scheduleDiagnostics();
 
   const initialRoom = new URLSearchParams(window.location.search).get("room");
