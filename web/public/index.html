@@ -11,22 +11,35 @@
       <div class="brand">
         <span class="wordmark">jvstus</span>
         <span class="version-pill">v0.4</span>
-        <span class="tagline">esoteric bullshit scripting language</span>
+        <nav class="seg-group" aria-label="View switch">
+          <button id="nav-playground" class="seg-btn active" type="button" data-view="playground">
+            Playground
+          </button>
+          <button id="nav-docs" class="seg-btn" type="button" data-view="docs">
+            Docs
+          </button>
+        </nav>
+        <span class="tagline" id="topbar-tagline">esoteric bullshit scripting language</span>
       </div>
 
       <div class="toolbar-actions">
-        <label class="preset-label" for="preset-select">Preset</label>
-        <select id="preset-select" aria-label="Load example preset">
+        <div class="seg-group lang-group" role="group" aria-label="Language switch">
+          <button id="lang-de" class="seg-btn" type="button" data-lang="de">DE</button>
+          <button id="lang-en" class="seg-btn active" type="button" data-lang="en">EN</button>
+        </div>
+
+        <label class="preset-label playground-only" for="preset-select" id="preset-label">Preset</label>
+        <select id="preset-select" class="playground-only" aria-label="Load example preset">
           <option value="ui_stage">Native UI + Stage</option>
           <option value="layers">Scratch Layers 23×4</option>
           <option value="countdown">Countdown &amp; Functions</option>
           <option value="bait_rage">Bait Rage</option>
         </select>
 
-        <button id="run-btn" class="btn btn-primary" type="button" title="Run program (Ctrl+Enter)">
+        <button id="run-btn" class="btn btn-primary playground-only" type="button" title="Run program (Ctrl+Enter)">
           Run <kbd>Ctrl+↵</kbd>
         </button>
-        <button id="reset-ui-btn" class="btn btn-ghost" type="button" title="Clear replayed UI events and re-run">
+        <button id="reset-ui-btn" class="btn btn-ghost playground-only" type="button" title="Clear replayed UI events and re-run">
           Reset UI
         </button>
         <a
@@ -40,7 +53,7 @@
       </div>
     </header>
 
-    <main class="workspace">
+    <main class="workspace" id="playground-view">
       <section class="pane editor-pane" aria-label="Source code editor">
         <div class="pane-header">
           <span class="pane-title">script.jvstus</span>
@@ -109,6 +122,9 @@
       </section>
     </main>
 
+    <section class="docs-view" id="docs-view" aria-label="Documentation" hidden></section>
+
+    <script src="/docs.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

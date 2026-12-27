@@ -154,6 +154,15 @@ bob "Unreachable"`,
   const runBtn = document.getElementById("run-btn");
   const resetUiBtn = document.getElementById("reset-ui-btn");
   const loadUiPresetBtn = document.getElementById("load-ui-preset-btn");
+  const navPlayground = document.getElementById("nav-playground");
+  const navDocs = document.getElementById("nav-docs");
+  const langDeBtn = document.getElementById("lang-de");
+  const langEnBtn = document.getElementById("lang-en");
+  const playgroundView = document.getElementById("playground-view");
+  const docsView = document.getElementById("docs-view");
+  const topbarTagline = document.getElementById("topbar-tagline");
+  const presetLabel = document.getElementById("preset-label");
+  const playgroundOnlyEls = document.querySelectorAll(".playground-only");
   const previewBody = document.getElementById("preview-body");
   const previewMeta = document.getElementById("preview-meta");
   const consoleBody = document.getElementById("console-body");
@@ -166,6 +175,105 @@ bob "Unreachable"`,
   let inputDebounceTimer = null;
   let sliderDebounceTimer = null;
   const seed = 421337;
+
+  const UI_STRINGS = {
+    en: {
+      tagline: "esoteric bullshit scripting language",
+      docsNav: "Docs",
+      preset: "Preset",
+      resetUi: "Reset UI",
+      runTitle: "Run program (Ctrl+Enter)",
+      resetTitle: "Clear replayed UI events and re-run",
+    },
+    de: {
+      tagline: "esoterische Blödsinn-Skriptsprache",
+      docsNav: "Doku",
+      preset: "Vorlage",
+      resetUi: "UI zurücksetzen",
+      runTitle: "Programm ausführen (Strg+Enter)",
+      resetTitle: "UI-Events leeren und neu starten",
+    },
+  };
+
+  function detectInitialLang() {
+    try {
+      const saved = localStorage.getItem("jvstus_lang");
+      if (saved === "de" || saved === "en") return saved;
+    } catch {}
+    const navLang = (navigator.language || "en").toLowerCase();
+    return navLang.startsWith("de") ? "de" : "en";
+  }
+
+  let currentLang = detectInitialLang();
+  let currentView =
+    window.location.hash === "#docs" ||
+    window.location.pathname === "/docs" ||
+    window.location.pathname === "/docs/"
+      ? "docs"
+      : "playground";
+
+  function applyLang(lang) {
+    currentLang = lang === "de" ? "de" : "en";
+    try {
+      localStorage.setItem("jvstus_lang", currentLang);
+    } catch {}
+    document.documentElement.lang = currentLang;
+
+    const s = UI_STRINGS[currentLang];
+    if (topbarTagline) topbarTagline.textContent = s.tagline;
+    if (navDocs) navDocs.textContent = s.docsNav;
+    if (presetLabel) presetLabel.textContent = s.preset;
+    if (resetUiBtn) {
+      resetUiBtn.textContent = s.resetUi;
+      resetUiBtn.title = s.resetTitle;
+    }
+    if (runBtn) runBtn.title = s.runTitle;
+
+    langDeBtn?.classList.toggle("active", currentLang === "de");
+    langEnBtn?.classList.toggle("active", currentLang === "en");
+
+    if (window.JVSTUS_DOCS && docsView) {
+      window.JVSTUS_DOCS.renderDocs(
+        docsView,
+        currentLang,
+        tryInPlayground,
+        () => setView("playground", true)
+      );
+    }
+  }
+
+  function setView(view, updateUrl) {
+    currentView = view === "docs" ? "docs" : "playground";
+    const isDocs = currentView === "docs";
+
+    if (playgroundView) playgroundView.hidden = isDocs;
+    if (docsView) docsView.hidden = !isDocs;
+    navPlayground?.classList.toggle("active", !isDocs);
+    navDocs?.classList.toggle("active", isDocs);
+    for (const el of playgroundOnlyEls) {
+      el.classList.toggle("is-hidden", isDocs);
+    }
+
+    if (isDocs && docsView) {
+      docsView.scrollTop = 0;
+    }
+
+    if (updateUrl) {
+      const nextUrl = isDocs ? "/#docs" : "/";
+      if (window.location.pathname + window.location.hash !== nextUrl) {
+        window.history.pushState(null, "", nextUrl);
+      }
+    }
+  }
+
+  function tryInPlayground(code) {
+    events = [];
+    updateEventBadge();
+    editor.value = code;
+    updateGutter();
+    setView("playground", true);
+    executeProgram();
+  }
 
   function updateGutter() {
     const lineCount = Math.max(1, editor.value.split("\n").length);
@@ -668,6 +776,28 @@ bob "Unreachable"`,
     });
   }
 
+  navPlayground?.addEventListener("click", () => setView("playground", true));
+  navDocs?.addEventListener("click", () => setView("docs", true));
+  langDeBtn?.addEventListener("click", () => applyLang("de"));
+  langEnBtn?.addEventListener("click", () => applyLang("en"));
+
+  window.addEventListener("popstate", () => {
+    const isDocs =
+      window.location.hash === "#docs" ||
+      window.location.pathname === "/docs" ||
+      window.location.pathname === "/docs/";
+    setView(isDocs ? "docs" : "playground", false);
+  });
+
+  window.addEventListener("hashchange", () => {
+    if (window.location.hash === "#docs") setView("docs", false);
+    else if (window.location.pathname !== "/docs" && window.location.pathname !== "/docs/") {
+      setView("playground", false);
+    }
+  });
+
   updateStdinMeta();
+  applyLang(currentLang);
+  setView(currentView, false);
   loadPreset("ui_stage");
 })();

@@ -262,7 +262,10 @@ function serveStatic(reqPath, res) {
     return;
   }
 
-  const relative = cleanPath === "/" ? "index.html" : cleanPath.replace(/^\/+/, "");
+  const relative =
+    cleanPath === "/" || cleanPath === "/docs" || cleanPath === "/docs/"
+      ? "index.html"
+      : cleanPath.replace(/^\/+/, "");
   const resolved = path.resolve(PUBLIC_DIR, relative);
 
   if (!resolved.startsWith(PUBLIC_DIR + path.sep) && resolved !== PUBLIC_DIR) {
