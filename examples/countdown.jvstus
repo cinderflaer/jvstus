@@ -21,5 +21,19 @@ veganos 2
   bob "Repeat:", label
 efraumas
 
-# Beenden mit Exit-Code 0
-veg 0
+# Scratch-style Repeat-100 Schleife
+eli sum100: int, 0
+veganos 100
+  mas sum100, 1
+efraumas
+bob "100x:", sum100
+
+# Scratch-style Forever Schleife (beendet mit veg)
+eli tries: int, 0
+veganos
+  mas tries, 1
+  fall tries, ==, 2
+    bob "Forever gestoppt bei:", tries
+    veg 0
+  efraumas
+efraumas

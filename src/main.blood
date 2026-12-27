@@ -32,7 +32,7 @@ Keywords:
   veg [<expr>]                       Return/exit (int 0..=255 sets exit code)
   prod <var>, <rhs> | <dst>, <a>, <b> Multiply integers
   fall <cond> ... efraumas           Conditional block
-  veganos <cond> ... efraumas        While or repeat-N loop block
+  veganos [<cond>] ... efraumas      Loop: forever, repeat-N (e.g. veganos 100), or while
   efraumas                           Close innermost fall/veganos/neuerfall block
   tom <name>[, <prompt>]             Read a line from stdin into variable
   neuerfall <name>[, <param>...] ... Define a function (closed by efraumas)"

@@ -19,7 +19,7 @@ A minimal, line-based esoteric programming language implemented in **Blood 0.0.2
 | `veg [<expr>]` | Rückgabe / Beenden (`return`). Ein Integer `0..=255` setzt den Exit-Code; in der REPL wird `=> <val>` angezeigt. |
 | `prod <var>, <rhs>` / `prod <dst>, <a>, <b>` | Multipliziert Integer (overflow-geprüft). |
 | `fall <cond>` ... `efraumas` | Bedingter Block (`bool`-Ausdruck oder `<left>, <op>, <right>`). |
-| `veganos <cond>` ... `efraumas` | Schleife: while (`bool` / Vergleich) oder repeat-N (`int >= 0`). |
+| `veganos [<cond>]` ... `efraumas` | Schleife im Scratch-Stil: Endlosschleife (`veganos`), repeat-N (`veganos 100`), oder while (`bool` / Vergleich). Mit `veg` verlassen. |
 | `efraumas` | Schließt den innersten `fall`-, `veganos`- oder `neuerfall`-Block. |
 | `tom <name>[, <prompt>]` | Liest eine Zeile von stdin (optional mit Prompt ohne Zeilenumbruch). |
 | `neuerfall <name>[, <param>[: <type>]...]` ... `efraumas` | Definiert eine Funktion (Aufruf als `name(a, b)` oder `name a, b`; Rückgabe mit `veg`). |

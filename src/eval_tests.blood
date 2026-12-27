@@ -186,6 +186,16 @@ test "eval_veganos_negative_count_fails" {
     assert failed
 }
 
+test "eval_veganos_repeat_100_and_forever" {
+    let src100 = "eli acc: int, 0\nveganos 100\nmas acc, 1\nefraumas\nbob acc"
+    let out100 = run_source(src100)?
+    assert out100 == ["100"]
+
+    let src_forever = "eli i: int, 0\nveganos\nmas i, 1\nfall i, ==, 3\nbob i\nveg\nefraumas\nefraumas\nbob \"never\""
+    let out_f = run_source(src_forever)?
+    assert out_f == ["3"]
+}
+
 test "eval_tom_with_inputs_and_eof" {
     let src = "tom first, \"Name: \"\ntom second\nbob first, second"
     let out = run_source_with_inputs(src, ["Alice"])?
