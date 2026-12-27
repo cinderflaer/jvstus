@@ -2,6 +2,73 @@
   "use strict";
 
   const PRESETS = {
+    aley_draw: `#!/usr/bin/env jvstus
+# Interactive WASD / Arrow Keys Aley Etch-a-Sketch (jvstus v0.8.1)
+
+NeuerFall MoveBy, dx, dy
+  Mas nx, AleyX(), dx
+  Mas ny, AleyY(), dy
+  Aley GoTo, nx, ny
+  Mas lbl, "Key: ", LastKey(), " | (", Str(AleyX()), ", ", Str(AleyY()), ")"
+  Peter Set, "hud", lbl
+Efraumas
+
+NeuerFall OnUp
+  MoveBy 0, -14
+Efraumas
+NeuerFall OnDown
+  MoveBy 0, 14
+Efraumas
+NeuerFall OnLeft
+  MoveBy -14, 0
+Efraumas
+NeuerFall OnRight
+  MoveBy 14, 0
+Efraumas
+NeuerFall OnStamp
+  Aley Stamp
+  Peter Set, "hud", "Stamped!"
+Efraumas
+NeuerFall OnClear
+  Aley Clear
+  Aley Home
+  Peter Set, "hud", "Cleared!"
+Efraumas
+NeuerFall OnColor1
+  Aley Color, "#D97757"
+Efraumas
+NeuerFall OnColor2
+  Aley Color, "#6CA97F"
+Efraumas
+NeuerFall OnColor3
+  Aley Color, "#7FB4CA"
+Efraumas
+
+Peter Window, "Aley WASD Sketch", 520, 420, "Dark"
+Peter Title, "hdr", "Aley WASD / Arrow Sketch"
+Peter Text, "hud", "Press Arrows / WASD, Space = Stamp, c = Clear, 1/2/3 = Color"
+Peter Stage, "sketch", 460, 260
+Aley Bg, "#141312"
+Aley Home
+Aley Size, 4
+Aley Color, "#D97757"
+Aley Down
+
+Peter OnKey, "Up", "OnUp"
+Peter OnKey, "Down", "OnDown"
+Peter OnKey, "Left", "OnLeft"
+Peter OnKey, "Right", "OnRight"
+Peter OnKey, "w", "OnUp"
+Peter OnKey, "s", "OnDown"
+Peter OnKey, "a", "OnLeft"
+Peter OnKey, "d", "OnRight"
+Peter OnKey, "Space", "OnStamp"
+Peter OnKey, "c", "OnClear"
+Peter OnKey, "1", "OnColor1"
+Peter OnKey, "2", "OnColor2"
+Peter OnKey, "3", "OnColor3"
+Peter Show`,
+
     aley_art: `#!/usr/bin/env jvstus
 # Scratch-style Aley Pen Art Spiral (jvstus v0.8)
 Import Color
@@ -329,6 +396,7 @@ Bob "Unreachable"`,
       chatSolo: "Create or join a room to chat live with friends (and AI).",
       chatEmpty: "No messages yet. Say hi!",
       send: "Send",
+      keyHint: "Focus preview & press keys (or click):",
     },
     de: {
       tagline: "esoterische Blödsinn-Skriptsprache",
@@ -351,6 +419,7 @@ Bob "Unreachable"`,
       chatSolo: "Erstelle oder betritt einen Raum, um live zu chatten (auch mit AI).",
       chatEmpty: "Noch keine Nachrichten. Sag hallo!",
       send: "Senden",
+      keyHint: "Preview fokussieren & Tasten drücken (oder klicken):",
     },
   };
 
@@ -672,7 +741,23 @@ Bob "Unreachable"`,
     btn.textContent = "Load Native UI + Stage";
     btn.addEventListener("click", () => {
       presetSelect.value = "ui_stage";
-      loadPreset("aley_art");
+      window.addEventListener("keydown", (e) => {
+    if (currentView !== "playground" || activeKeyBindings.length === 0) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+
+    const k = normalizeBrowserKey(e.key);
+    if (!k) return;
+    const hasBinding =
+      activeKeyBindings.includes(k) || activeKeyBindings.includes("Any");
+    if (!hasBinding) return;
+
+    e.preventDefault();
+    pushEventAndRun({ type: "key", id: "", value: k });
+  });
+
+  loadPreset("aley_draw");
     });
 
     empty.append(title, hint, btn);
@@ -985,11 +1070,37 @@ Bob "Unreachable"`,
     return null;
   }
 
+  let activeKeyBindings = [];
+  let activeLastKey = "";
+
+  function normalizeBrowserKey(raw) {
+    if (raw === "ArrowUp" || raw === "Up") return "Up";
+    if (raw === "ArrowDown" || raw === "Down") return "Down";
+    if (raw === "ArrowLeft" || raw === "Left") return "Left";
+    if (raw === "ArrowRight" || raw === "Right") return "Right";
+    if (raw === " " || raw === "Spacebar" || raw === "Space") return "Space";
+    if (raw === "Enter" || raw === "Return") return "Enter";
+    if (raw === "Escape" || raw === "Esc") return "Escape";
+    if (raw === "Backspace") return "Backspace";
+    if (raw === "Tab") return "Tab";
+    if (raw.length === 1) {
+      const code = raw.charCodeAt(0);
+      if (code >= 65 && code <= 90) return raw.toLowerCase();
+      if (code >= 33 && code <= 126) return raw;
+    }
+    return null;
+  }
+
   function renderUiPreview(ui) {
     if (!ui || !ui.open) {
+      activeKeyBindings = [];
+      activeLastKey = "";
       renderEmptyPreview();
       return;
     }
+
+    activeKeyBindings = Array.isArray(ui.key_bindings) ? ui.key_bindings : [];
+    activeLastKey = typeof ui.last_key === "string" ? ui.last_key : "";
 
     const activeId = document.activeElement?.className === "w-input"
       ? document.activeElement.getAttribute("aria-label")
@@ -1024,6 +1135,32 @@ Bob "Unreachable"`,
     }
 
     win.append(bar, content);
+
+    if (activeKeyBindings.length > 0) {
+      const keyBar = document.createElement("div");
+      keyBar.className = "key-bar";
+
+      const hint = document.createElement("span");
+      hint.className = "key-bar-hint";
+      hint.textContent = UI_STRINGS[currentLang].keyHint;
+
+      const chips = document.createElement("div");
+      chips.className = "key-chips";
+      for (const k of activeKeyBindings) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = k === activeLastKey ? "key-chip active" : "key-chip";
+        chip.textContent = k;
+        chip.addEventListener("click", () => {
+          pushEventAndRun({ type: "key", id: "", value: k });
+        });
+        chips.appendChild(chip);
+      }
+
+      keyBar.append(hint, chips);
+      win.appendChild(keyBar);
+    }
+
     previewBody.appendChild(win);
 
     if (activeId) {
@@ -1976,7 +2113,23 @@ Bob "Unreachable"`,
   if (loadUiPresetBtn) {
     loadUiPresetBtn.addEventListener("click", () => {
       presetSelect.value = "ui_stage";
-      loadPreset("aley_art");
+      window.addEventListener("keydown", (e) => {
+    if (currentView !== "playground" || activeKeyBindings.length === 0) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+
+    const k = normalizeBrowserKey(e.key);
+    if (!k) return;
+    const hasBinding =
+      activeKeyBindings.includes(k) || activeKeyBindings.includes("Any");
+    if (!hasBinding) return;
+
+    e.preventDefault();
+    pushEventAndRun({ type: "key", id: "", value: k });
+  });
+
+  loadPreset("aley_draw");
     });
   }
 
@@ -2063,7 +2216,23 @@ Bob "Unreachable"`,
   syncAutofixButton();
   applyLang(currentLang);
   setView(currentView, false);
-  loadPreset("aley_art");
+  window.addEventListener("keydown", (e) => {
+    if (currentView !== "playground" || activeKeyBindings.length === 0) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+
+    const k = normalizeBrowserKey(e.key);
+    if (!k) return;
+    const hasBinding =
+      activeKeyBindings.includes(k) || activeKeyBindings.includes("Any");
+    if (!hasBinding) return;
+
+    e.preventDefault();
+    pushEventAndRun({ type: "key", id: "", value: k });
+  });
+
+  loadPreset("aley_draw");
   scheduleDiagnostics();
 
   const initialRoom = new URLSearchParams(window.location.search).get("room");

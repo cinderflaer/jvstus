@@ -42,6 +42,7 @@
     "FsRead", "FsWrite", "FsAppend", "FsExists", "FsList", "FsDelete", "FsMkdir",
     "SysArgs", "SysOs", "SysVersion", "SysCwd",
     "AleyX", "AleyY", "AleyAngle",
+    "LastKey",
   ]);
   const ALEY_ACTIONS = new Set([
     "Down", "Up", "Clear", "Color", "Size", "Move", "Turn", "Angle", "GoTo", "Stamp", "Home", "Bg",
@@ -63,6 +64,7 @@
     "DrawLine",
     "ClearStage",
     "Set",
+    "OnKey",
     "Show",
     "Close",
   ]);

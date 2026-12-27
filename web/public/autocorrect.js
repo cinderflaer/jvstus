@@ -69,6 +69,7 @@
     "DrawLine",
     "ClearStage",
     "Set",
+    "OnKey",
     "Show",
     "Close",
   ];
@@ -92,6 +93,7 @@
     "FsRead", "FsWrite", "FsAppend", "FsExists", "FsList", "FsDelete", "FsMkdir",
     "SysArgs", "SysOs", "SysVersion", "SysCwd",
     "AleyX", "AleyY", "AleyAngle",
+    "LastKey",
   ];
   const BUILTIN_SET = new Set(BUILTINS);
 
@@ -111,6 +113,8 @@
     aley_x: "AleyX",
     aley_y: "AleyY",
     aley_angle: "AleyAngle",
+    last_key: "LastKey",
+    on_key: "OnKey",
     ui: "Peter",
   };
 
@@ -131,6 +135,7 @@
     DrawLine: 'DrawLine, "canvas", 16, 130, 220, 130, "#6CA97F"',
     ClearStage: 'ClearStage, "canvas"',
     Set: 'Set, "id", value',
+    OnKey: 'OnKey, "Up", "on_up"',
     Show: "Show",
     Close: "Close",
   };
