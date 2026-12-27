@@ -204,12 +204,30 @@ test "ui_stage_mouse_handlers_named_events_and_json" {
     assert(!u.mouse_down)
 
     assert(u.apply_named_event("mouse_down", "canvas", "120,80", 0) == .Some(UiEvent { handler: "OnDown", arg: .None }))
-    assert(u.mouse_down && u.mouse_x == 120 && u.mouse_y == 80)
+    assert(u.mouse_down && u.mouse_x == 120 && u.mouse_y == 80 && u.mouse_dx == 0 && u.mouse_dy == 0)
     assert(u.apply_named_event("mouse_move", "canvas", "150,95", 0) == .Some(UiEvent { handler: "OnMove", arg: .None }))
-    assert(u.mouse_x == 150 && u.mouse_y == 95)
+    assert(u.mouse_x == 150 && u.mouse_y == 95 && u.mouse_dx == 30 && u.mouse_dy == 15)
+    assert(u.to_json().contains("\"mouse\":{\"x\":150,\"y\":95,\"dx\":30,\"dy\":15,\"down\":true"))
     assert(u.apply_named_event("mouse_up", "canvas", "150,95", 0) == .Some(UiEvent { handler: "OnUp", arg: .None }))
-    assert(!u.mouse_down)
+    assert(!u.mouse_down && u.mouse_dx == 0 && u.mouse_dy == 0)
 
     let json = u.to_json()
-    assert(json.contains("\"mouse\":{\"x\":150,\"y\":95,\"down\":false,\"on_move\":true,\"on_click\":true,\"on_up\":true}"))
+    assert(json.contains("\"mouse\":{\"x\":150,\"y\":95,\"dx\":0,\"dy\":0,\"down\":false,\"on_move\":true,\"on_click\":true,\"on_up\":true}"))
+}
+
+test "aley_point_to_cardinal_and_diagonal" {
+    let u = UiState.new()
+    u.aley_home()
+    let cx = u.pen.x
+    let cy = u.pen.y
+    u.aley_point_to(cx + 50.0, cy)
+    assert(u.pen.angle < 0.5 || u.pen.angle > 359.5)
+    u.aley_point_to(cx, cy + 50.0)
+    assert(u.pen.angle > 89.5 && u.pen.angle < 90.5)
+    u.aley_point_to(cx - 50.0, cy)
+    assert(u.pen.angle > 179.5 && u.pen.angle < 180.5)
+    u.aley_point_to(cx, cy - 50.0)
+    assert(u.pen.angle > 269.5 && u.pen.angle < 270.5)
+    u.aley_point_to(cx + 50.0, cy + 50.0)
+    assert(u.pen.angle > 44.5 && u.pen.angle < 45.5)
 }

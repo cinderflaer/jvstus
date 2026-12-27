@@ -136,6 +136,9 @@ pub struct UiState {
     pub last_key: str
     pub mouse_x: i64
     pub mouse_y: i64
+    pub mouse_dx: i64
+    pub mouse_dy: i64
+    pub mouse_has_prev: bool
     pub mouse_down: bool
     pub on_mouse_handler: str
     pub on_click_handler: str
@@ -159,6 +162,9 @@ pub fn UiState.new() -> UiState {
         last_key: "",
         mouse_x: 0,
         mouse_y: 0,
+        mouse_dx: 0,
+        mouse_dy: 0,
+        mouse_has_prev: false,
         mouse_down: false,
         on_mouse_handler: "",
         on_click_handler: "",
@@ -177,15 +183,28 @@ pub fn UiState.set_mouse_handler(mut u: UiState, kind: str, handler: str) {
 }
 
 pub fn UiState.handle_stage_mouse(mut u: UiState, kind: str, sx: i64, sy: i64) -> Option<UiEvent> {
-    u.mouse_x = sx
-    u.mouse_y = sy
     if (kind == "move") {
+        if (u.mouse_has_prev) {
+            u.mouse_dx = sx - u.mouse_x
+            u.mouse_dy = sy - u.mouse_y
+        } else {
+            u.mouse_dx = 0
+            u.mouse_dy = 0
+            u.mouse_has_prev = true
+        }
+        u.mouse_x = sx
+        u.mouse_y = sy
         if (u.on_mouse_handler.len() > 0) {
             return .Some(UiEvent { handler: u.on_mouse_handler.clone(), arg: .None })
         }
         return .None
     }
     if (kind == "down") {
+        u.mouse_dx = 0
+        u.mouse_dy = 0
+        u.mouse_has_prev = true
+        u.mouse_x = sx
+        u.mouse_y = sy
         u.mouse_down = true
         if (u.on_click_handler.len() > 0) {
             return .Some(UiEvent { handler: u.on_click_handler.clone(), arg: .None })
@@ -193,6 +212,11 @@ pub fn UiState.handle_stage_mouse(mut u: UiState, kind: str, sx: i64, sy: i64) -
         return .None
     }
     if (kind == "up") {
+        u.mouse_dx = 0
+        u.mouse_dy = 0
+        u.mouse_has_prev = false
+        u.mouse_x = sx
+        u.mouse_y = sy
         u.mouse_down = false
         if (u.on_mouse_up_handler.len() > 0) {
             return .Some(UiEvent { handler: u.on_mouse_up_handler.clone(), arg: .None })
@@ -657,6 +681,45 @@ pub fn UiState.aley_move(mut u: UiState, steps: f64) {
     let nx = u.pen.x + steps * cos_rad(rad)
     let ny = u.pen.y + steps * sin_rad(rad)
     u.aley_goto(nx, ny)
+}
+
+priv fn fabs(v: f64) -> f64 {
+    if (v < 0.0) { -v } else { v }
+}
+
+priv fn atan_unit(z: f64) -> f64 {
+    // Accurate polynomial approximation for |z| <= 1
+    let z2 = z * z
+    z * (0.9998660 - z2 * (0.3302995 - z2 * (0.1801410 - z2 * (0.0851330 - z2 * 0.0208351))))
+}
+
+priv fn atan2_rad(y: f64, x: f64) -> f64 {
+    if (x == 0.0 && y == 0.0) {
+        return 0.0
+    }
+    let ax = fabs(x)
+    let ay = fabs(y)
+    let base = if (ay <= ax) {
+        atan_unit(ay / ax)
+    } else {
+        PI * 0.5 - atan_unit(ax / ay)
+    }
+    if (x >= 0.0) {
+        if (y >= 0.0) { base } else { -base }
+    } else {
+        if (y >= 0.0) { PI - base } else { -(PI - base) }
+    }
+}
+
+pub fn UiState.aley_point_to(mut u: UiState, tx: f64, ty: f64) {
+    let _ = u.aley_ensure_stage()
+    let dx = tx - u.pen.x
+    let dy = ty - u.pen.y
+    if (dx == 0.0 && dy == 0.0) {
+        return
+    }
+    let deg = atan2_rad(dy, dx) * 180.0 / PI
+    u.pen.angle = normalize_deg(deg)
 }
 
 pub fn UiState.get_str_value(u: UiState, id: str) -> Option<UiEventArg> {
@@ -1346,6 +1409,10 @@ pub fn UiState.to_json(u: UiState) -> str {
     out.push_i64(u.mouse_x)
     out.push_str(",\"y\":")
     out.push_i64(u.mouse_y)
+    out.push_str(",\"dx\":")
+    out.push_i64(u.mouse_dx)
+    out.push_str(",\"dy\":")
+    out.push_i64(u.mouse_dy)
     out.push_str(",\"down\":")
     out.push_str(if (u.mouse_down) { "true" } else { "false" })
     out.push_str(",\"on_move\":")
