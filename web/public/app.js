@@ -813,20 +813,51 @@ Bob "Unreachable"`,
     return editorMetrics;
   }
 
+  const PEER_TAG_TTL_MS = 3000;
+  const peerActivity = new Map();
+  let peerTagTimer = null;
+
+  function recordPeerActivity(peers, clientId, forcePeerId) {
+    if (!Array.isArray(peers)) return;
+    const now = Date.now();
+    const alive = new Set();
+    for (const p of peers) {
+      if (!p || !p.id || p.id === clientId) continue;
+      alive.add(p.id);
+      const line = Number(p.line) || 1;
+      const col = Number(p.col) || 1;
+      const name = p.name || "Peer";
+      const prev = peerActivity.get(p.id);
+      if (
+        !prev ||
+        prev.line !== line ||
+        prev.col !== col ||
+        prev.name !== name ||
+        (forcePeerId && p.id === forcePeerId)
+      ) {
+        peerActivity.set(p.id, { line, col, name, lastActive: now });
+      }
+    }
+    for (const id of peerActivity.keys()) {
+      if (!alive.has(id)) peerActivity.delete(id);
+    }
+  }
+
   function rectsOverlap(a, b) {
-    return a.left < b.right + 2 && a.right + 2 > b.left && a.top < b.bottom + 1 && a.bottom + 1 > b.top;
+    return a.left < b.right + 4 && a.right + 4 > b.left && a.top < b.bottom + 2 && a.bottom + 2 > b.top;
   }
 
   function renderPeerMarkers(peers, clientId) {
     if (!peerCursorsEl) return;
+    clearTimeout(peerTagTimer);
+    peerTagTimer = null;
     peerCursorsEl.replaceChildren();
     if (!Array.isArray(peers) || peers.length === 0) return;
 
     const { charW, lineH, padTop, padLeft } = measureEditorMetrics();
     const viewW = editor.clientWidth;
     const viewH = editor.clientHeight;
-    const tagH = 14;
-    const step = tagH + 2;
+    const now = Date.now();
 
     const remote = peers
       .filter((p) => p && p.id !== clientId)
@@ -841,7 +872,8 @@ Bob "Unreachable"`,
         return String(a.id || "").localeCompare(String(b.id || ""));
       });
 
-    const placed = [];
+    const activeEntries = [];
+    let earliestExpire = Infinity;
 
     for (const p of remote) {
       const lineNum = Math.max(1, Number(p.line) || 1);
@@ -853,25 +885,59 @@ Bob "Unreachable"`,
 
       const color = p.color || "#D97757";
       const label = p.name || "Peer";
+      const act = peerActivity.get(p.id);
+      const age = act ? now - act.lastActive : PEER_TAG_TTL_MS;
+      const isActive = age < PEER_TAG_TTL_MS;
+
+      if (isActive) {
+        const expiresIn = PEER_TAG_TTL_MS - age;
+        if (expiresIn < earliestExpire) earliestExpire = expiresIn;
+      }
 
       const lineHighlight = document.createElement("div");
       lineHighlight.className = "peer-line-marker";
       lineHighlight.style.top = `${top}px`;
       lineHighlight.style.height = `${lineH}px`;
-      lineHighlight.style.background = `${color}14`;
+      lineHighlight.style.background = `${color}${isActive ? "16" : "0a"}`;
       peerCursorsEl.appendChild(lineHighlight);
 
       if (left < -4 || left > viewW + 4) continue;
 
       const caret = document.createElement("div");
-      caret.className = "peer-caret";
+      caret.className = isActive ? "peer-caret" : "peer-caret idle";
       caret.style.top = `${top}px`;
       caret.style.left = `${left}px`;
       caret.style.height = `${lineH}px`;
       caret.style.background = color;
       peerCursorsEl.appendChild(caret);
 
-      const tagW = Math.max(28, label.length * 6.2 + 10);
+      if (!isActive) continue;
+
+      // Append tag first so offsetWidth/offsetHeight reflect exact rendered bold monospace width
+      const tag = document.createElement("span");
+      tag.className = "peer-caret-tag";
+      tag.style.left = "0px";
+      tag.style.top = "0px";
+      tag.style.background = color;
+      tag.textContent = label;
+      peerCursorsEl.appendChild(tag);
+
+      activeEntries.push({
+        lineNum,
+        top,
+        left,
+        color,
+        tag,
+        tagW: tag.offsetWidth,
+        tagH: tag.offsetHeight || 14,
+      });
+    }
+
+    const placed = [];
+
+    for (const entry of activeEntries) {
+      const { lineNum, top, left, color, tag, tagW, tagH } = entry;
+      const step = tagH + 2;
       const maxTagLeft = Math.max(2, viewW - tagW - 2);
       const tagLeft = Math.max(2, Math.min(left, maxTagLeft));
 
@@ -909,7 +975,6 @@ Bob "Unreachable"`,
         bottom: chosenTop + tagH,
       });
 
-      // Draw a subtle 1px vertical stem when a tag is staggered away from its caret edge
       if (chosenTop > belowBase) {
         const stem = document.createElement("div");
         stem.className = "peer-caret-stem";
@@ -928,19 +993,21 @@ Bob "Unreachable"`,
         peerCursorsEl.appendChild(stem);
       }
 
-      const tag = document.createElement("span");
-      tag.className = "peer-caret-tag";
       tag.style.left = `${tagLeft}px`;
       tag.style.top = `${chosenTop}px`;
-      tag.style.background = color;
-      tag.textContent = label;
-      peerCursorsEl.appendChild(tag);
+    }
+
+    if (earliestExpire < Infinity) {
+      peerTagTimer = setTimeout(() => {
+        renderPeerMarkers(lastPeers, myPeerId);
+      }, Math.max(40, earliestExpire + 20));
     }
   }
 
-  function renderPeerBadges(peers, clientId) {
+  function renderPeerBadges(peers, clientId, forcePeerId) {
     lastPeers = Array.isArray(peers) ? peers : [];
     myPeerId = clientId || myPeerId;
+    recordPeerActivity(lastPeers, myPeerId, forcePeerId);
     if (collabPeersEl) {
       collabPeersEl.replaceChildren();
       for (const p of lastPeers) {
@@ -1015,6 +1082,9 @@ Bob "Unreachable"`,
         onRemoteCode: (data) => {
           isApplyingRemote = true;
           try {
+            if (data.by) {
+              recordPeerActivity(lastPeers, myPeerId, data.by);
+            }
             if (typeof data.code === "string" && data.code !== editor.value) {
               const oldPos = editor.selectionStart || 0;
               const nextPos = collab.remapCursor(editor.value, data.code, oldPos);
@@ -1033,6 +1103,7 @@ Bob "Unreachable"`,
           } finally {
             isApplyingRemote = false;
           }
+          renderPeerMarkers(lastPeers, myPeerId);
         },
         onRemoteRun: (data) => {
           if (!data || !data.result) return;

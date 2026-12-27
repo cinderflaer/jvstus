@@ -342,6 +342,11 @@ select {
   position: absolute;
   width: 2px;
   pointer-events: none;
+  transition: opacity 240ms ease;
+}
+
+.peer-caret.idle {
+  opacity: 0.45;
 }
 
 .peer-caret-stem {
@@ -362,6 +367,7 @@ select {
   line-height: 14px;
   white-space: nowrap;
   pointer-events: none;
+  transition: opacity 240ms ease;
 }
 
 .cursor-measure {
