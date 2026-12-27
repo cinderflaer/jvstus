@@ -1,0 +1,292 @@
+namespace jvstus
+
+extern service Win32Sys {
+    @target(os = "windows")
+    fn create_window_ex_a(
+        ex_style: u32,
+        class_name: std.ffi.CStr,
+        window_name: std.ffi.CStr,
+        style: u32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        parent: u64,
+        menu: u64,
+        instance: u64,
+        param: u64,
+    ) -> u64 = "CreateWindowExA"
+    @target(os = "windows")
+    fn destroy_window(hwnd: u64) -> i32 = "DestroyWindow"
+    @target(os = "windows")
+    fn is_window(hwnd: u64) -> i32 = "IsWindow"
+    @target(os = "windows")
+    fn show_window(hwnd: u64, cmd_show: i32) -> i32 = "ShowWindow"
+    @target(os = "windows")
+    fn update_window(hwnd: u64) -> i32 = "UpdateWindow"
+    @target(os = "windows")
+    fn peek_message_a(
+        mut msg: Win32Msg,
+        hwnd: u64,
+        filter_min: u32,
+        filter_max: u32,
+        remove_msg: u32,
+    ) -> i32 = "PeekMessageA"
+    @target(os = "windows")
+    fn translate_message(msg: Win32Msg) -> i32 = "TranslateMessage"
+    @target(os = "windows")
+    fn dispatch_message_a(msg: Win32Msg) -> i64 = "DispatchMessageA"
+    @target(os = "windows")
+    fn get_client_rect(hwnd: u64, mut rect: Win32Rect) -> i32 = "GetClientRect"
+    @target(os = "windows")
+    fn get_dc(hwnd: u64) -> u64 = "GetDC"
+    @target(os = "windows")
+    fn release_dc(hwnd: u64, hdc: u64) -> i32 = "ReleaseDC"
+    @target(os = "windows")
+    fn stretch_di_bits(
+        hdc: u64,
+        x_dest: i32,
+        y_dest: i32,
+        dest_w: i32,
+        dest_h: i32,
+        x_src: i32,
+        y_src: i32,
+        src_w: i32,
+        src_h: i32,
+        @ptr bits: [u32],
+        bmi: BitmapInfoHeader,
+        usage: u32,
+        rop: u32,
+    ) -> i32 = "StretchDIBits"
+    @target(os = "windows")
+    fn sleep(ms: u32) = "Sleep"
+}
+
+@repr(C) @derive(Copy)
+pub struct Win32Msg {
+    pub hwnd: u64
+    pub message: u32
+    pub pad0: u32
+    pub wparam: u64
+    pub lparam: i64
+    pub time: u32
+    pub pt_x: i32
+    pub pt_y: i32
+    pub pad1: u32
+    pub pad2: u32
+}
+
+@repr(C) @derive(Copy)
+pub struct Win32Rect {
+    pub left: i32
+    pub top: i32
+    pub right: i32
+    pub bottom: i32
+}
+
+@repr(C) @derive(Copy)
+pub struct BitmapInfoHeader {
+    pub bi_size: u32
+    pub bi_width: i32
+    pub bi_height: i32
+    pub bi_planes: u16
+    pub bi_bit_count: u16
+    pub bi_compression: u32
+    pub bi_size_image: u32
+    pub bi_x_pels_per_meter: i32
+    pub bi_y_pels_per_meter: i32
+    pub bi_clr_used: u32
+    pub bi_clr_important: u32
+}
+
+priv const WS_OVERLAPPEDWINDOW: u32 = 0x00CF0000
+priv const WS_VISIBLE: u32 = 0x10000000
+priv const CW_USEDEFAULT: i32 = -2147483648
+priv const SW_SHOW: i32 = 5
+priv const PM_REMOVE: u32 = 1
+priv const WM_CLOSE: u32 = 0x0010
+priv const WM_QUIT: u32 = 0x0012
+priv const WM_CHAR: u32 = 0x0102
+priv const WM_MOUSEMOVE: u32 = 0x0200
+priv const WM_LBUTTONDOWN: u32 = 0x0201
+priv const WM_LBUTTONUP: u32 = 0x0202
+priv const DIB_RGB_COLORS: u32 = 0
+priv const SRCCOPY: u32 = 0x00CC0020
+
+priv fn win32_sign_ext_i16(v: i64) -> i64 {
+    let u = v & 0xFFFF
+    if (u >= 0x8000) { u - 0x10000 } else { u }
+}
+
+priv fn win32_present(hwnd: u64, ui: UiState, mut fb: Framebuffer) needs { Win32Sys, std.Unsafe } {
+    if (fb.w != ui.width || fb.h != ui.height) {
+        fb = Framebuffer.new(ui.width, ui.height, UiTheme.dark().bg)
+    }
+    ui.render(mut fb)
+    let hdc = Win32Sys.get_dc(hwnd)
+    if (hdc == 0) {
+        return
+    }
+    let bmi = BitmapInfoHeader {
+        bi_size: 40,
+        bi_width: fb.w.to_i32(),
+        bi_height: -fb.h.to_i32(),
+        bi_planes: 1,
+        bi_bit_count: 32,
+        bi_compression: 0,
+        bi_size_image: (fb.w * fb.h * 4).to_u32(),
+        bi_x_pels_per_meter: 0,
+        bi_y_pels_per_meter: 0,
+        bi_clr_used: 0,
+        bi_clr_important: 0,
+    }
+    let _ = Win32Sys.stretch_di_bits(
+        hdc,
+        0,
+        0,
+        fb.w.to_i32(),
+        fb.h.to_i32(),
+        0,
+        0,
+        fb.w.to_i32(),
+        fb.h.to_i32(),
+        fb.pixels.view_of(),
+        bmi,
+        DIB_RGB_COLORS,
+        SRCCOPY,
+    )
+    let _ = Win32Sys.release_dc(hwnd, hdc)
+}
+
+pub fn run_win32_loop(
+    mut ui: UiState,
+    on_event: (mut UiState, UiEvent) -> bool,
+) needs { Win32Sys, std.Unsafe } fails { WaylandError } {
+    let hwnd = provide { std.mem.Arena } {
+        let cls = std.ffi.CStr.from_str("STATIC") catch {
+            std.Malformed { .. } => fail WaylandError { message: "invalid window class name" }
+        }
+        let title = std.ffi.CStr.from_str(ui.title) catch {
+            std.Malformed { .. } => std.ffi.cstr_static("jvstus")
+        }
+        Win32Sys.create_window_ex_a(
+            0,
+            cls,
+            title,
+            WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            ui.width.to_i32() + 16,
+            ui.height.to_i32() + 39,
+            0,
+            0,
+            0,
+            0,
+        )
+    }
+    if (hwnd == 0) {
+        fail WaylandError { message: "Win32 CreateWindowExA failed" }
+    }
+    defer {
+        if (Win32Sys.is_window(hwnd) != 0) {
+            let _ = Win32Sys.destroy_window(hwnd)
+        }
+    }
+    let _ = Win32Sys.show_window(hwnd, SW_SHOW)
+    let _ = Win32Sys.update_window(hwnd)
+
+    let fb = Framebuffer.new(ui.width, ui.height, UiTheme.dark().bg)
+    let dirty = true
+    let msg = Win32Msg {
+        hwnd: 0,
+        message: 0,
+        pad0: 0,
+        wparam: 0,
+        lparam: 0,
+        time: 0,
+        pt_x: 0,
+        pt_y: 0,
+        pad1: 0,
+        pad2: 0,
+    }
+
+    while (ui.open && Win32Sys.is_window(hwnd) != 0) {
+        let had_msg = false
+        while (Win32Sys.peek_message_a(mut msg, 0, 0, 0, PM_REMOVE) != 0) {
+            had_msg = true
+            let _ = Win32Sys.translate_message(msg)
+            let _ = Win32Sys.dispatch_message_a(msg)
+            if (msg.message == WM_QUIT || msg.message == WM_CLOSE) {
+                ui.open = false
+                break
+            } else if (msg.message == WM_MOUSEMOVE) {
+                let x = win32_sign_ext_i16(msg.lparam)
+                let y = win32_sign_ext_i16(msg.lparam >> 16)
+                ui.handle_pointer_move(x, y)
+                dirty = true
+            } else if (msg.message == WM_LBUTTONDOWN || msg.message == WM_LBUTTONUP) {
+                let x = win32_sign_ext_i16(msg.lparam)
+                let y = win32_sign_ext_i16(msg.lparam >> 16)
+                let pressed = msg.message == WM_LBUTTONDOWN
+                if ui.handle_pointer_button(x, y, pressed) is .Some(ev) {
+                    if (!on_event(mut ui, ev)) {
+                        ui.open = false
+                    }
+                }
+                ui.layout()
+                dirty = true
+            } else if (msg.message == WM_CHAR) {
+                let ch = (msg.wparam & 0xFF).to_u8()
+                if (ch == 27) {
+                    ui.open = false
+                } else if ui.handle_text_char(ch) is .Some(ev) {
+                    if (!on_event(mut ui, ev)) {
+                        ui.open = false
+                    }
+                }
+                ui.layout()
+                dirty = true
+            }
+        }
+        if (!ui.open || Win32Sys.is_window(hwnd) == 0) {
+            break
+        }
+        let cr = Win32Rect { left: 0, top: 0, right: 0, bottom: 0 }
+        if (Win32Sys.get_client_rect(hwnd, mut cr) != 0) {
+            let cw = (cr.right - cr.left)
+            let ch = (cr.bottom - cr.top)
+            if (cw > 0 && ch > 0) {
+                let uw = cw.to_u64()
+                let uh = ch.to_u64()
+                if (uw != ui.width || uh != ui.height) {
+                    let t = ui.title.clone()
+                    let d = ui.dark
+                    ui.configure_window(t, uw, uh, d)
+                    ui.layout()
+                    dirty = true
+                }
+            }
+        }
+        if (dirty) {
+            ui.layout()
+            win32_present(hwnd, ui, mut fb)
+            dirty = false
+        }
+        if (!had_msg) {
+            Win32Sys.sleep(16)
+        }
+    }
+}
+
+pub fn run_native_ui_loop(
+    mut ui: UiState,
+    on_event: (mut UiState, UiEvent) -> bool,
+) needs { std.sys.Env, WaylandSys, Win32Sys, std.Unsafe } fails { WaylandError } {
+    if (std.os.target() is .Linux) {
+        run_wayland_loop(mut ui, on_event)?
+    } else if (std.os.target() is .Windows) {
+        run_win32_loop(mut ui, on_event)?
+    } else {
+        fail WaylandError { message: "native Peter UI is only supported on Linux (Wayland) and Windows (Win32)" }
+    }
+}

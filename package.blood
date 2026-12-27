@@ -14,6 +14,22 @@ Package {
             "munmap",
             "poll",
             "close",
+            "CreateWindowExA",
+            "DestroyWindow",
+            "IsWindow",
+            "ShowWindow",
+            "UpdateWindow",
+            "PeekMessageA",
+            "TranslateMessage",
+            "DispatchMessageA",
+            "GetClientRect",
+            "GetDC",
+            "ReleaseDC",
+            "StretchDIBits",
+            "Sleep",
         ]
+        windows: Link {
+            libs: ["user32", "gdi32", "kernel32"]
+        }
     }
 }
