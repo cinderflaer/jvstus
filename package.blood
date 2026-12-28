@@ -1,6 +1,7 @@
 Package {
     name: "jvstus"
     version: "0.8.2"
+    toolchain: "0.0.26"
     entry: "jvstus.main"
     ffi: Ffi {
         symbols: [

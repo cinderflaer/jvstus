@@ -2,7 +2,7 @@
 
 > **Warning:** This language is complete bullshit — and that's the whole point.
 
-A minimal, line-based esoteric programming language implemented in **Blood 0.0.25** and built inside a reproducible **Vsection** workspace.
+A minimal, line-based esoteric programming language implemented in **Blood 0.0.26** and built inside a reproducible **Vsection** workspace.
 
 ## Strict PascalCase Syntax (v0.8)
 
@@ -111,7 +111,7 @@ irm https://raw.githubusercontent.com/cinderflaer/jvstus/main/installer/windows/
 
 In the REPL, type `exit`, `quit`, or send EOF to quit. Multi-line `Fall`/`Veganos`/`NeuerFall` blocks show a `... ` continuation prompt until closed with `Efraumas`. Parse and runtime errors are printed to stderr without exiting the session.
 
-## Development (Vsection + Blood 0.0.25)
+## Development (Vsection + Blood 0.0.26)
 
 ```sh
 WORK=$(vsection up --name jvstus-dev --print-path)

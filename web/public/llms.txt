@@ -1,6 +1,6 @@
 # jvstus v0.8.2
 
-> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.25 with **automatic types**, **first-class Maps** (`{}`), **10 built-in standard libraries** (`Import`, incl. `Fs` Virtual Linux FS & `Sys`), **Scratch-style Pen (`Aley`)**, and a native Wayland/Win32 UI library (`Peter`).
+> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.26 with **automatic types**, **first-class Maps** (`{}`), **10 built-in standard libraries** (`Import`, incl. `Fs` Virtual Linux FS & `Sys`), **Scratch-style Pen (`Aley`)**, and a native Wayland/Win32 UI library (`Peter`).
 
 Website / Online IDE (with live SSE rooms + Room Chat + Linux FS!): https://jvstus.xenoo.dev/
 Docs (DE / EN): https://jvstus.xenoo.dev/docs
