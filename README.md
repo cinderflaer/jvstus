@@ -2,7 +2,7 @@
 
 > **Warning:** This language is complete bullshit — and that's the whole point.
 
-A minimal, line-based esoteric programming language implemented in **Blood 0.0.26** and built inside a reproducible **Vsection** workspace.
+A minimal, line-based esoteric programming language implemented in **Blood 0.0.30** and built inside a reproducible **Vsection** workspace.
 
 ## Strict PascalCase Syntax (v0.8)
 
@@ -84,8 +84,8 @@ paru -S jvstus
 
 ## Windows
 
-- **Setup Installer (recommended):** [jvstus-0.5.0-windows-x86_64-setup.exe](https://github.com/cinderflaer/jvstus/releases/download/v0.5.0/jvstus-0.5.0-windows-x86_64-setup.exe) (per-user install, adds `PATH`, registers `.jvstus`, Start Menu shortcuts, uninstaller).
-- **Portable ZIP:** [jvstus-0.5.0-windows-x86_64.zip](https://github.com/cinderflaer/jvstus/releases/download/v0.5.0/jvstus-0.5.0-windows-x86_64.zip)
+- **Setup Installer (recommended):** [jvstus-0.8.3-windows-x86_64-setup.exe](https://github.com/cinderflaer/jvstus/releases/download/v0.8.3/jvstus-0.8.3-windows-x86_64-setup.exe) (per-user install, adds `PATH`, registers `.jvstus`, Start Menu shortcuts, uninstaller).
+- **Portable ZIP:** [jvstus-0.8.3-windows-x86_64.zip](https://github.com/cinderflaer/jvstus/releases/download/v0.8.3/jvstus-0.8.3-windows-x86_64.zip)
 - **PowerShell one-liner (SHA-256 verified):**
 
 ```powershell
@@ -111,7 +111,7 @@ irm https://raw.githubusercontent.com/cinderflaer/jvstus/main/installer/windows/
 
 In the REPL, type `exit`, `quit`, or send EOF to quit. Multi-line `Fall`/`Veganos`/`NeuerFall` blocks show a `... ` continuation prompt until closed with `Efraumas`. Parse and runtime errors are printed to stderr without exiting the session.
 
-## Development (Vsection + Blood 0.0.26)
+## Development (Vsection + Blood 0.0.30)
 
 ```sh
 WORK=$(vsection up --name jvstus-dev --print-path)

@@ -1,6 +1,6 @@
 namespace jvstus
 
-priv const VERSION: str = "jvstus 0.8.2"
+priv const VERSION: str = "jvstus 0.8.3"
 
 priv fn write_stdout(s: str) needs { std.sys.Stdio } {
     let bytes = std.bytes.of_str(s)

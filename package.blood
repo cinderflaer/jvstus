@@ -1,7 +1,7 @@
 Package {
     name: "jvstus"
-    version: "0.8.2"
-    toolchain: "0.0.26"
+    version: "0.8.3"
+    toolchain: "0.0.30"
     entry: "jvstus.main"
     ffi: Ffi {
         symbols: [
@@ -29,8 +29,8 @@ Package {
             "StretchDIBits",
             "Sleep",
         ]
-        windows: Link {
-            libs: ["user32", "gdi32", "kernel32"]
-        }
+        links: [
+            Link { target: "windows", libs: ["user32", "gdi32", "kernel32"] }
+        ]
     }
 }

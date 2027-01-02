@@ -1,11 +1,11 @@
-# jvstus v0.8.2
+# jvstus v0.8.3
 
-> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.26 with **automatic types**, **first-class Maps** (`{}`), **10 built-in standard libraries** (`Import`, incl. `Fs` Virtual Linux FS & `Sys`), **Scratch-style Pen (`Aley`)**, and a native Wayland/Win32 UI library (`Peter`).
+> Intentionally bullshit esoteric scripting language written in pure Blood 0.0.30 with **automatic types**, **first-class Maps** (`{}`), **10 built-in standard libraries** (`Import`, incl. `Fs` Virtual Linux FS & `Sys`), **Scratch-style Pen (`Aley`)**, and a native Wayland/Win32 UI library (`Peter`).
 
 Website / Online IDE (with live SSE rooms + Room Chat + Linux FS!): https://jvstus.xenoo.dev/
 Docs (DE / EN): https://jvstus.xenoo.dev/docs
 Run API: POST https://jvstus.xenoo.dev/api/run (JSON: `{ "code": "...", "stdin": [], "args": [], "fs": {}, "events": [], "seed": 42 }`)
-Health API: GET https://jvstus.xenoo.dev/api/health -> `{"ok":true,"version":"0.8.2"}`
+Health API: GET https://jvstus.xenoo.dev/api/health -> `{"ok":true,"version":"0.8.3"}`
 Repository: https://github.com/cinderflaer/jvstus
 
 ## Strict Syntax Rules (v0.7.0)
@@ -70,4 +70,4 @@ Veg 0
 
 ## CLI Modes
 
-`./jvstus script.jvstus [args...]`, `./jvstus -e 'Bob "hi"'`, `./jvstus -`, `./jvstus --repl`, `./jvstus --web-json`, `./jvstus -v` (`jvstus 0.8.2`), `./jvstus -h`.
+`./jvstus script.jvstus [args...]`, `./jvstus -e 'Bob "hi"'`, `./jvstus -`, `./jvstus --repl`, `./jvstus --web-json`, `./jvstus -v` (`jvstus 0.8.3`), `./jvstus -h`.

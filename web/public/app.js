@@ -3,7 +3,7 @@
 
   const PRESETS = {
     aley_cube3d: `#!/usr/bin/env jvstus
-# Interactive 3D Wireframe Cube — Drag mouse to rotate! (v0.8.2)
+# Interactive 3D Wireframe Cube — Drag mouse to rotate! (v0.8.3)
 Import Math
 
 NeuerFall DrawCube, Ax, Ay
@@ -116,7 +116,7 @@ Peter OnMouse, "OnDrag"
 Peter Show`,
 
     aley_paint: `#!/usr/bin/env jvstus
-# Freehand Mouse Painting with Aley + Peter OnMouse (jvstus v0.8.2)
+# Freehand Mouse Painting with Aley + Peter OnMouse (jvstus v0.8.3)
 
 NeuerFall StartDraw, X, Y
   Aley Up

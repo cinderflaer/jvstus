@@ -1,5 +1,5 @@
 #!/usr/bin/env jvstus
-# Interactive 3D Wireframe Cube — Drag mouse to rotate! (v0.8.2)
+# Interactive 3D Wireframe Cube — Drag mouse to rotate! (v0.8.3)
 Import Math
 
 NeuerFall DrawCube, Ax, Ay

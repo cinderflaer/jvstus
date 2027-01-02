@@ -1,5 +1,5 @@
 #!/usr/bin/env jvstus
-# Interactive Mouse Freehand Paint (v0.8.2)
+# Interactive Mouse Freehand Paint (v0.8.3)
 
 NeuerFall StartDraw, X, Y
   Aley Up
